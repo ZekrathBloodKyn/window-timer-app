@@ -45,6 +45,7 @@ fun AddVisitDialog(
     var pickingArrivalDate by remember { mutableStateOf(false) }
     var pickingArrivalTime by remember { mutableStateOf(false) }
     var pickingDeparture by remember { mutableStateOf(false) }
+    var pickingDepartureDate by remember { mutableStateOf(false) }
 
     val now = System.currentTimeMillis()
     val arrivalInFuture = arrivedAt > now
@@ -85,6 +86,7 @@ fun AddVisitDialog(
                         departedAt?.let { format.format(Date(it)) } ?: "Not marked",
                         modifier = Modifier.weight(1f)
                     )
+                    TextButton(onClick = { pickingDepartureDate = true }) { Text("Date") }
                     TextButton(onClick = { pickingDeparture = true }) {
                         Text(if (departedAt == null) "Set time" else "Time")
                     }
@@ -157,6 +159,14 @@ fun AddVisitDialog(
                 pickingDeparture = false
             },
             onDismiss = { pickingDeparture = false }
+        )
+    }
+    @Suppress("AssignedValueIsNeverRead")
+    if (pickingDepartureDate) {
+        DatePickDialog(
+            initial = departedAt ?: arrivedAt,
+            onConfirm = { updated -> departedAt = updated },
+            onDismiss = { pickingDepartureDate = false }
         )
     }
 }

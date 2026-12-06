@@ -56,7 +56,8 @@ fun EditVisitDialog(
     var name by remember { mutableStateOf(visit.jobName) }
     var arrivedAt by remember { mutableLongStateOf(visit.arrivedAt) }
     var departedAt by remember { mutableStateOf(visit.departedAt) }
-    var picking by remember { mutableStateOf<PickTarget?>(null) }
+    var pickingTime by remember { mutableStateOf<PickTarget?>(null) }
+    var pickingDate by remember { mutableStateOf<PickTarget?>(null) }
 
     val departureBeforeArrival = departedAt?.let { it < arrivedAt } == true
 
@@ -76,13 +77,15 @@ fun EditVisitDialog(
                 TimeRow(
                     label = "Arrived",
                     text = format.format(Date(arrivedAt)),
-                    onChange = { picking = PickTarget.ARRIVAL },
+                    onDate = { pickingDate = PickTarget.ARRIVAL },
+                    onTime = { pickingTime = PickTarget.ARRIVAL },
                     onClear = null
                 )
                 TimeRow(
                     label = "Departed",
                     text = departedAt?.let { format.format(Date(it)) } ?: "Not marked",
-                    onChange = { picking = PickTarget.DEPARTURE },
+                    onDate = { pickingDate = PickTarget.DEPARTURE },
+                    onTime = { pickingTime = PickTarget.DEPARTURE },
                     onClear = if (departedAt != null) ({ departedAt = null }) else null
                 )
 
@@ -115,16 +118,35 @@ fun EditVisitDialog(
     )
 
     @Suppress("AssignedValueIsNeverRead")
-    picking?.let { target ->
+    pickingDate?.let { target ->
+        val base = if (target == PickTarget.ARRIVAL) arrivedAt else (departedAt ?: arrivedAt)
+        DatePickDialog(
+            initial = base,
+            onConfirm = { updated ->
+                if (target == PickTarget.ARRIVAL) {
+                    // Move the departure by the same amount, so the visit keeps its length.
+                    val shift = updated - arrivedAt
+                    arrivedAt = updated
+                    departedAt = departedAt?.plus(shift)
+                } else {
+                    departedAt = updated
+                }
+            },
+            onDismiss = { pickingDate = null }
+        )
+    }
+
+    @Suppress("AssignedValueIsNeverRead")
+    pickingTime?.let { target ->
         val base = if (target == PickTarget.ARRIVAL) arrivedAt else (departedAt ?: arrivedAt)
         TimePickerDialog(
             initial = base,
             onConfirm = { hour, minute ->
                 val updated = withTimeOfDay(base, hour, minute)
                 if (target == PickTarget.ARRIVAL) arrivedAt = updated else departedAt = updated
-                picking = null
+                pickingTime = null
             },
-            onDismiss = { picking = null }
+            onDismiss = { pickingTime = null }
         )
     }
 }
@@ -133,17 +155,19 @@ fun EditVisitDialog(
 private fun TimeRow(
     label: String,
     text: String,
-    onChange: () -> Unit,
+    onDate: () -> Unit,
+    onTime: () -> Unit,
     onClear: (() -> Unit)?
 ) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(text)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text, modifier = Modifier.weight(1f))
-            TextButton(onClick = onChange) { Text("Change") }
+            TextButton(onClick = onDate) { Text("Date") }
+            TextButton(onClick = onTime) { Text("Time") }
             if (onClear != null) {
                 TextButton(onClick = onClear) { Text("Clear") }
             }
