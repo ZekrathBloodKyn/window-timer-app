@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.db.Job
+import dev.wolsey.windowtimer.data.db.JobKind
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.ui.timer.CountRow
@@ -60,6 +62,7 @@ fun JobsScreen(onBack: () -> Unit) {
 
     var editing by remember { mutableStateOf<Job?>(null) }
     var deleting by remember { mutableStateOf<Job?>(null) }
+    var converting by remember { mutableStateOf<Job?>(null) }
 
     BackHandler(onBack = onBack)
 
@@ -112,6 +115,20 @@ fun JobsScreen(onBack: () -> Unit) {
                                 if (job.address.isNotBlank()) {
                                     Text(job.address, style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (job.isConstruction) {
+                                    Text("Construction", style = MaterialTheme.typography.labelMedium)
+                                }
+                                jobs.firstOrNull { it.id == job.linkedJobId }?.let { linked ->
+                                    Text(
+                                        "Linked: ${linked.name}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (job.isConstruction) {
+                                    TextButton(onClick = { converting = job }) {
+                                        Text("Convert to standard")
+                                    }
+                                }
                             }
                             IconButton(onClick = { editing = job }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit ${job.name}")
@@ -130,6 +147,7 @@ fun JobsScreen(onBack: () -> Unit) {
     editing?.let { job ->
         EditJobDialog(
             job = job,
+            allJobs = jobs,
             onSave = { updated ->
                 // Renaming also moves the job's recorded runs, all in one step.
                 if (JobStore.update(context, job, updated)) {
@@ -160,6 +178,29 @@ fun JobsScreen(onBack: () -> Unit) {
             }
         )
     }
+    @Suppress("AssignedValueIsNeverRead")
+    converting?.let { job ->
+        AlertDialog(
+            onDismissRequest = { converting = null },
+            title = { Text("Convert \"${job.name}\" to standard?") },
+            text = {
+                Text(
+                    "Its Construction windows become Standard, with the same numbers " +
+                            "(for example 50 Construction becomes 50 Standard). " +
+                            "Its history stays the same."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    converting = null
+                    scope.launch { JobStore.convertToStandard(context, job) }
+                }) { Text("Convert") }
+            },
+            dismissButton = {
+                TextButton(onClick = { converting = null }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 /**
@@ -169,6 +210,7 @@ fun JobsScreen(onBack: () -> Unit) {
 @Composable
 private fun EditJobDialog(
     job: Job,
+    allJobs: List<Job>,
     onSave: suspend (Job) -> String?,
     onDismiss: () -> Unit
 ) {
@@ -177,6 +219,10 @@ private fun EditJobDialog(
 
     var name by remember { mutableStateOf(job.name) }
     var address by remember { mutableStateOf(job.address) }
+    var kind by remember { mutableStateOf(job.kind) }
+    var linkedId by remember { mutableStateOf(job.linkedJobId) }
+    var pickingLink by remember { mutableStateOf(false) }
+    val linked = allJobs.firstOrNull { it.id == linkedId }
     var error by remember { mutableStateOf<String?>(null) }
 
     val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
@@ -216,6 +262,34 @@ private fun EditJobDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("Kind", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = kind == JobKind.STANDARD,
+                        onClick = { kind = JobKind.STANDARD },
+                        label = { Text("Standard") }
+                    )
+                    FilterChip(
+                        selected = kind == JobKind.CONSTRUCTION,
+                        onClick = { kind = JobKind.CONSTRUCTION },
+                        label = { Text("Construction") }
+                    )
+                }
+
+                Text("Linked job", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(linked?.name ?: "None", modifier = Modifier.weight(1f))
+                    TextButton(onClick = { pickingLink = true }) {
+                        Text(if (linked == null) "Link" else "Change")
+                    }
+                    if (linked != null) {
+                        TextButton(onClick = { linkedId = null }) { Text("Unlink") }
+                    }
+                }
+                Text(
+                    "For a site you come back to as a different kind of job. Each shows the other.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 rows?.let { current ->
                     TypeCountRows(
                         rows = current,
@@ -238,7 +312,9 @@ private fun EditJobDialog(
                                 address = address.trim(),
                                 interior = Breakdown.totalInterior(counts),
                                 exterior = Breakdown.totalExterior(counts),
-                                breakdown = Breakdown.encode(counts)
+                                breakdown = Breakdown.encode(counts),
+                                kind = kind,
+                                linkedJobId = linkedId
                             )
                         )
                     }
@@ -249,4 +325,27 @@ private fun EditJobDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    if (pickingLink) {
+        AlertDialog(
+            onDismissRequest = { pickingLink = false },
+            title = { Text("Link to a job") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    allJobs.filter { it.id != job.id }.forEach { other ->
+                        TextButton(
+                            onClick = { linkedId = other.id; pickingLink = false },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(other.name + if (other.isConstruction) " (construction)" else "")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pickingLink = false }) { Text("Cancel") }
+            }
+        )
+    }
 }

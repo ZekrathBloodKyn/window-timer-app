@@ -602,4 +602,29 @@ class PlanAndBreakdownTest {
         val map = mapOf(3L to Availability(joining = true))
         assertEquals(map, AvailabilityCodec.decode(AvailabilityCodec.encode(map)))
     }
+
+    @Test
+    fun convertingConstructionCountsMovesThemToStandardWithTheSameNumbers() {
+        val standard = WindowType("Standard", 20, 20, true, id = 1)
+
+        // Added to Standard's own count.
+        val mixed = listOf(
+            TypeCount(2, "Construction", 30, 20),
+            TypeCount(1, "Standard", 4, 0)
+        )
+        assertEquals(
+            listOf(TypeCount(1, "Standard", 34, 20)),
+            Breakdown.convertType(mixed, "Construction", standard)
+        )
+
+        // No Standard row yet: one is created.
+        assertEquals(
+            listOf(TypeCount(1, "Standard", 30, 20)),
+            Breakdown.convertType(listOf(TypeCount(2, "Construction", 30, 20)), "Construction", standard)
+        )
+
+        // Nothing to convert leaves it alone.
+        val other = listOf(TypeCount(3, "French", 5, 5))
+        assertEquals(other, Breakdown.convertType(other, "Construction", standard))
+    }
 }

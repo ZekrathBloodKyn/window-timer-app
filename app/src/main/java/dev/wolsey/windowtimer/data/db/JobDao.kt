@@ -30,4 +30,17 @@ interface JobDao {
 
     @Query("DELETE FROM jobs WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("SELECT * FROM jobs WHERE id = :id")
+    suspend fun findById(id: Long): Job?
+
+    @Query("UPDATE jobs SET linkedJobId = :link WHERE id = :id")
+    suspend fun setLink(id: Long, link: Long?)
+
+    @Query("UPDATE jobs SET kind = :kind WHERE id = :id")
+    suspend fun setKind(id: Long, kind: String)
+
+    /** Forgets every link that points at this job, for when it's deleted. */
+    @Query("UPDATE jobs SET linkedJobId = NULL WHERE linkedJobId = :id")
+    suspend fun clearLinksTo(id: Long)
 }

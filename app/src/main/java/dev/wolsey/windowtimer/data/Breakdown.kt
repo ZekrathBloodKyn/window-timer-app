@@ -70,6 +70,30 @@ object Breakdown {
         )
     }
 
+    /**
+     * Moves the counts of the type named [fromName] into [standard], adding them to any
+     * Standard count already there. The numbers stay the same: 50 Construction becomes
+     * 50 Standard.
+     */
+    fun convertType(counts: List<TypeCount>, fromName: String, standard: WindowType): List<TypeCount> {
+        val moving = counts.filter { it.name.equals(fromName, ignoreCase = true) && it.typeId != standard.id }
+        if (moving.isEmpty()) return counts
+
+        val interior = moving.sumOf { it.interior }
+        val exterior = moving.sumOf { it.exterior }
+        val kept = counts.filter { it !in moving }
+        val existing = kept.firstOrNull { it.typeId == standard.id }
+
+        return if (existing != null) {
+            kept.map {
+                if (it === existing) it.copy(interior = it.interior + interior, exterior = it.exterior + exterior)
+                else it
+            }
+        } else {
+            kept + TypeCount(standard.id, standard.name, interior, exterior)
+        }
+    }
+
     fun totalInterior(counts: List<TypeCount>) = counts.sumOf { it.interior }
     fun totalExterior(counts: List<TypeCount>) = counts.sumOf { it.exterior }
 }
