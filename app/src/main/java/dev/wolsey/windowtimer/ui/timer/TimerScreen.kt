@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,6 +60,7 @@ import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Job
+import dev.wolsey.windowtimer.data.db.JobKind
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.TypeStore
@@ -114,6 +116,8 @@ fun TimerScreen(
     var stopwatchMode by rememberSaveable { mutableStateOf(false) }
     // Who has "times unknown" switched on, kept as text so it survives rotation.
     var unknownText by rememberSaveable { mutableStateOf("") }
+    // The kind a newly saved job starts as. A job that's already saved keeps its own kind.
+    var saveAsConstruction by rememberSaveable { mutableStateOf(false) }
     var serviceStopwatch by remember { mutableStateOf(TimerService.stopwatch) }
     var fired by remember { mutableIntStateOf(TimerService.firedCount) }
 
@@ -386,6 +390,28 @@ fun TimerScreen(
             onCount = { typeId, kind -> counterFor = typeId to kind }
         )
 
+        val savedJobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
+        val existingJob = savedJobs.firstOrNull { it.name.equals(jobName.trim(), ignoreCase = true) }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Construction job", style = MaterialTheme.typography.bodyLarge)
+                if (existingJob != null) {
+                    Text(
+                        "Already saved. Change its kind on the Jobs screen.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            Switch(
+                checked = existingJob?.isConstruction ?: saveAsConstruction,
+                onCheckedChange = { saveAsConstruction = it },
+                enabled = !running && existingJob == null
+            )
+        }
         OutlinedButton(
             onClick = {
                 val name = jobName.trim()
@@ -398,7 +424,8 @@ fun TimerScreen(
                             exterior = exteriorCount,
                             savedAt = System.currentTimeMillis(),
                             address = address.trim(),
-                            breakdown = Breakdown.encode(counts)
+                            breakdown = Breakdown.encode(counts),
+                            kind = if (saveAsConstruction) JobKind.CONSTRUCTION else JobKind.STANDARD
                         )
                     )
                     Toast.makeText(context, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
