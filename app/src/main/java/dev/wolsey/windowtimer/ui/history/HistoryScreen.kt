@@ -439,6 +439,10 @@ private fun SummaryCard(summary: RunSummary, personName: String?) {
             summary.visitPace?.let {
                 Text("On-site pace %.1f windows/hr".format(it))
             }
+            summary.windowsPerDay?.let {
+                val days = "${summary.workDays} day${if (summary.workDays == 1) "" else "s"}"
+                Text("Avg %.1f windows/day ($days worked)".format(it))
+            }
             // Only worth showing when it differs, i.e. at least one run had more than one person.
             val crewPace = summary.overallPace
             val perPerson = summary.perPersonPace

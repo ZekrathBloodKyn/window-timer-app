@@ -2,6 +2,8 @@ package dev.wolsey.windowtimer.data
 
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.Visit
+import java.time.Instant
+import java.time.ZoneId
 
 /** Averages over a set of runs. */
 data class RunSummary(
@@ -12,7 +14,9 @@ data class RunSummary(
     val avgDiffMs: Long,       // positive = ran over the estimate
     val overallPace: Double?,  // by windows actually done, over the run's clock time
     val perPersonPace: Double? = null,  // everyone view only: windows per person-hour
-    val visitPace: Double? = null  // windows per hour of time on site, finished visits only
+    val visitPace: Double? = null,  // windows per hour of time on site, finished visits only
+    val workDays: Int = 0,          // distinct days with at least one run
+    val windowsPerDay: Double? = null  // windows done over [workDays]
 )
 
 /** How many windows one person did in one run, and how long they were there. */
@@ -39,7 +43,8 @@ fun summarize(
     runs: List<Run>,
     personId: Long? = null,
     ownerId: Long = 0L,
-    visitsById: Map<Long, Visit> = emptyMap()
+    visitsById: Map<Long, Visit> = emptyMap(),
+    zone: ZoneId = ZoneId.systemDefault()
 ): RunSummary? {
     val chosen = if (personId == null) runs
     else runs.filter { run -> run.shares(ownerId).any { it.personId == personId } }
@@ -78,6 +83,10 @@ fun summarize(
             }
         }
 
+    // Only days that had a run count, so days off don't drag the average down.
+    val workDays = chosen.map { Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() }
+        .distinct().size
+
     return RunSummary(
         count = chosen.size,
         fullRunCount = nFull,
@@ -92,6 +101,8 @@ fun summarize(
         else null,
         visitPace = if (visitMs > 0 && visitWindows > 0)
             visitWindows * 3_600_000.0 / visitMs
-        else null
+        else null,
+        workDays = workDays,
+        windowsPerDay = if (workDays > 0) totalWindows.toDouble() / workDays else null
     )
 }

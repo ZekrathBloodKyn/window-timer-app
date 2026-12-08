@@ -269,6 +269,23 @@ class PlanAndBreakdownTest {
         assertEquals(13.0, me.overallPace!!, 0.001)    // 26 windows in 2 h
     }
 
+    @Test
+    fun windowsPerDayOnlyCountsDaysWithRuns() {
+        val monday = day(2026, 11, 9)
+        val runs = listOf(
+            crewRun().copy(startedAt = monday + 9 * 3_600_000L),   // 24 windows
+            soloRun().copy(startedAt = monday + 14 * 3_600_000L),  // 12, same day
+            soloRun().copy(startedAt = day(2026, 11, 12) + 3_600_000L)  // 12, Thursday
+        )
+        val s = summarize(runs, null, ownerId = 1, zone = ZoneOffset.UTC)!!
+        assertEquals(2, s.workDays)                    // Tue and Wed had no runs
+        assertEquals(24.0, s.windowsPerDay!!, 0.001)   // 48 windows over 2 days
+
+        val sam = summarize(runs, 2L, ownerId = 1, zone = ZoneOffset.UTC)!!
+        assertEquals(1, sam.workDays)
+        assertEquals(10.0, sam.windowsPerDay!!, 0.001)
+    }
+
     @Suppress("SameParameterValue")
     private fun day(y: Int, m: Int, d: Int) =
         LocalDate.of(y, m, d).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
