@@ -72,11 +72,11 @@ fun runTypes(runs: List<Run>, types: List<WindowType>): List<Pair<Long, String>>
 }
 
 /**
- * True when the entry is a run that did at least one window of the chosen type; a null
- * filter means all types. Visits without a run have no windows, so a type filter hides them.
+ * True when the entry is a run that did at least one window of any of the chosen types; an
+ * empty choice means all types. Visits without a run have no windows, so a type filter hides them.
  */
-fun HistoryEntry.matchesType(typeId: Long?, standard: WindowType?): Boolean = when {
-    typeId == null -> true
-    this is HistoryEntry.RunEntry -> typeId in run.doneTypeIds(standard)
+fun HistoryEntry.matchesTypes(typeIds: Set<Long>, standard: WindowType?): Boolean = when {
+    typeIds.isEmpty() -> true
+    this is HistoryEntry.RunEntry -> run.doneTypeIds(standard).any { it in typeIds }
     else -> false
 }

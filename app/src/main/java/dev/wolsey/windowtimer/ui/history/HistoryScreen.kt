@@ -16,6 +16,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,7 +81,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     var customFrom by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var customTo by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var personId by rememberSaveable { mutableLongStateOf(-2L) }   // -1 = everyone
-    var typeId by rememberSaveable { mutableLongStateOf(-1L) }     // -1 = all types
+    var typeIds by rememberSaveable { mutableStateOf(longArrayOf()) }  // empty = all types
     var pickingFrom by remember { mutableStateOf(false) }
     var pickingTo by remember { mutableStateOf(false) }
     var editingRun by remember { mutableStateOf<Run?>(null) }
@@ -97,8 +98,9 @@ fun HistoryScreen(onBack: () -> Unit) {
     val activeFilter = filter?.takeIf { f -> names.any { it.equals(f, ignoreCase = true) } }
     val standard = types.firstOrNull { it.isStandard }
     val typeOptions = remember(runs, types) { runTypes(runs, types) }
-    // If no run has the chosen type any more, fall back to all types.
-    val activeType = typeOptions.firstOrNull { it.first == typeId }
+    // Types no run has any more drop out; if none are left, that means all types.
+    val activeTypes = typeOptions.filter { it.first in typeIds }
+    val activeTypeIds = activeTypes.map { it.first }.toSet()
     val preset = TimeFramePreset.entries.firstOrNull { it.name == presetName } ?: TimeFramePreset.LAST_30
     val range = timeRangeFor(preset, customFrom, customTo)
     val ownerId = people.firstOrNull { it.isOwner }?.id ?: 0L
@@ -113,7 +115,7 @@ fun HistoryScreen(onBack: () -> Unit) {
 
     val shown = entries.filter { entry ->
         entry.matches(activeFilter) &&
-                entry.matchesType(activeType?.first, standard) &&
+                entry.matchesTypes(activeTypeIds, standard) &&
                 (range == null || entry.sortTime in range) &&
                 // Choosing a person shows only the runs they worked; visits have no crew.
                 (activePerson == null || (entry is HistoryEntry.RunEntry &&
@@ -208,15 +210,13 @@ fun HistoryScreen(onBack: () -> Unit) {
 
             // Only worth offering once more than one type has been recorded.
             if (typeOptions.size > 1) {
-                FilterDropdown(
-                    label = "Window type",
-                    selectedLabel = activeType?.second ?: "All types",
-                    options = listOf(-1L to "All types") + typeOptions,
-                    onSelect = {
+                TypeFilter(
+                    options = typeOptions,
+                    selected = activeTypes,
+                    onChange = {
                         @Suppress("AssignedValueIsNeverRead")
-                        typeId = it
-                    },
-                    modifier = Modifier.fillMaxWidth()
+                        typeIds = it.toLongArray()
+                    }
                 )
             }
 
@@ -383,6 +383,59 @@ private fun JobFilter(names: List<String>, selected: String?, onSelect: (String?
                 DropdownMenuItem(
                     text = { Text(name.ifBlank { "Unnamed job" }) },
                     onClick = { onSelect(name); expanded = false }
+                )
+            }
+        }
+    }
+}
+
+/** Picks any number of window types; the menu stays open so several can be ticked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TypeFilter(
+    options: List<Pair<Long, String>>,
+    selected: List<Pair<Long, String>>,
+    onChange: (Set<Long>) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedIds = selected.map { it.first }.toSet()
+    val label = when {
+        selected.isEmpty() -> "All types"
+        selected.size <= 2 -> selected.joinToString(", ") { it.second }
+        else -> "${selected.size} types"
+    }
+
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = {
+            @Suppress("AssignedValueIsNeverRead")
+            expanded = it
+        }
+    ) {
+        OutlinedTextField(
+            value = label,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text("Window types") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("All types") },
+                leadingIcon = { Checkbox(checked = selectedIds.isEmpty(), onCheckedChange = null) },
+                onClick = { onChange(emptySet()) }
+            )
+            options.forEach { (id, name) ->
+                DropdownMenuItem(
+                    text = { Text(name) },
+                    leadingIcon = { Checkbox(checked = id in selectedIds, onCheckedChange = null) },
+                    onClick = {
+                        onChange(if (id in selectedIds) selectedIds - id else selectedIds + id)
+                    }
                 )
             }
         }

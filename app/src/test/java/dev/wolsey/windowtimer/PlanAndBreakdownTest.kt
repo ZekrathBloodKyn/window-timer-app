@@ -28,7 +28,7 @@ import dev.wolsey.windowtimer.timer.soundStage
 import dev.wolsey.windowtimer.timer.totalMillis
 import dev.wolsey.windowtimer.ui.history.HistoryEntry
 import dev.wolsey.windowtimer.ui.history.TimeFramePreset
-import dev.wolsey.windowtimer.ui.history.matchesType
+import dev.wolsey.windowtimer.ui.history.matchesTypes
 import dev.wolsey.windowtimer.ui.history.runTypes
 import dev.wolsey.windowtimer.ui.history.timeRangeFor
 import junit.framework.TestCase.assertEquals
@@ -318,17 +318,19 @@ class PlanAndBreakdownTest {
             runTypes(listOf(mixed, legacy, gone), types)
         )
 
-        fun shown(typeId: Long?) = listOf(mixed, legacy, gone)
-            .filter { HistoryEntry.RunEntry(it, null).matchesType(typeId, standard) }
+        fun shown(vararg typeIds: Long) = listOf(mixed, legacy, gone)
+            .filter { HistoryEntry.RunEntry(it, null).matchesTypes(typeIds.toSet(), standard) }
             .map { it.jobName }
-        assertEquals(listOf("A", "B", "C"), shown(null))
+        assertEquals(listOf("A", "B", "C"), shown())
         assertEquals(listOf("A", "B"), shown(1L))
         assertEquals(listOf("A"), shown(2L))
         assertEquals(emptyList<String>(), shown(3L))
+        assertEquals(listOf("A", "C"), shown(2L, 9L))   // any of the chosen types
+        assertEquals(listOf("A", "B", "C"), shown(1L, 9L))
 
         val visitOnly = HistoryEntry.VisitEntry(Visit(jobName = "V", arrivedAt = 0L))
-        assertEquals(true, visitOnly.matchesType(null, standard))
-        assertEquals(false, visitOnly.matchesType(1L, standard))
+        assertEquals(true, visitOnly.matchesTypes(emptySet(), standard))
+        assertEquals(false, visitOnly.matchesTypes(setOf(1L), standard))
     }
 
     @Suppress("SameParameterValue")
