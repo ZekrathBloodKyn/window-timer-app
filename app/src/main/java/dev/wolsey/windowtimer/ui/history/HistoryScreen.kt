@@ -50,6 +50,7 @@ import dev.wolsey.windowtimer.data.db.Visit
 import dev.wolsey.windowtimer.data.shares
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.RunStore
+import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.store.VisitStore
 import dev.wolsey.windowtimer.data.summarize
 import dev.wolsey.windowtimer.timer.formatClock
@@ -68,6 +69,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     val runs by remember { RunStore.runs(context) }.collectAsState(initial = emptyList())
     val visits by remember { VisitStore.visits(context) }.collectAsState(initial = emptyList())
     val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
+    val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
 
     val dateFormat = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
@@ -78,6 +80,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     var customFrom by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var customTo by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var personId by rememberSaveable { mutableLongStateOf(-2L) }   // -1 = everyone
+    var typeId by rememberSaveable { mutableLongStateOf(-1L) }     // -1 = all types
     var pickingFrom by remember { mutableStateOf(false) }
     var pickingTo by remember { mutableStateOf(false) }
     var editingRun by remember { mutableStateOf<Run?>(null) }
@@ -92,6 +95,10 @@ fun HistoryScreen(onBack: () -> Unit) {
     val names = entryJobNames(entries)
     // If the last entry of the chosen job is gone, fall back to all jobs.
     val activeFilter = filter?.takeIf { f -> names.any { it.equals(f, ignoreCase = true) } }
+    val standard = types.firstOrNull { it.isStandard }
+    val typeOptions = remember(runs, types) { runTypes(runs, types) }
+    // If no run has the chosen type any more, fall back to all types.
+    val activeType = typeOptions.firstOrNull { it.first == typeId }
     val preset = TimeFramePreset.entries.firstOrNull { it.name == presetName } ?: TimeFramePreset.LAST_30
     val range = timeRangeFor(preset, customFrom, customTo)
     val ownerId = people.firstOrNull { it.isOwner }?.id ?: 0L
@@ -106,6 +113,7 @@ fun HistoryScreen(onBack: () -> Unit) {
 
     val shown = entries.filter { entry ->
         entry.matches(activeFilter) &&
+                entry.matchesType(activeType?.first, standard) &&
                 (range == null || entry.sortTime in range) &&
                 // Choosing a person shows only the runs they worked; visits have no crew.
                 (activePerson == null || (entry is HistoryEntry.RunEntry &&
@@ -196,6 +204,20 @@ fun HistoryScreen(onBack: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            // Only worth offering once more than one type has been recorded.
+            if (typeOptions.size > 1) {
+                FilterDropdown(
+                    label = "Window type",
+                    selectedLabel = activeType?.second ?: "All types",
+                    options = listOf(-1L to "All types") + typeOptions,
+                    onSelect = {
+                        @Suppress("AssignedValueIsNeverRead")
+                        typeId = it
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             if (preset == TimeFramePreset.CUSTOM) {

@@ -26,7 +26,10 @@ import dev.wolsey.windowtimer.timer.markMillis
 import dev.wolsey.windowtimer.timer.nextStopwatchAlert
 import dev.wolsey.windowtimer.timer.soundStage
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.ui.history.HistoryEntry
 import dev.wolsey.windowtimer.ui.history.TimeFramePreset
+import dev.wolsey.windowtimer.ui.history.matchesType
+import dev.wolsey.windowtimer.ui.history.runTypes
 import dev.wolsey.windowtimer.ui.history.timeRangeFor
 import junit.framework.TestCase.assertEquals
 import junit.framework.TestCase.assertFalse
@@ -284,6 +287,48 @@ class PlanAndBreakdownTest {
         val sam = summarize(runs, 2L, ownerId = 1, zone = ZoneOffset.UTC)!!
         assertEquals(1, sam.workDays)
         assertEquals(10.0, sam.windowsPerDay!!, 0.001)
+    }
+
+    @Test
+    fun typeFilterKeepsOnlyRunsThatDidThatType() {
+        val standard = WindowType("Standard", 20, 25, isStandard = true, id = 1)
+        val french = WindowType("French", 8, 10, id = 2)
+        val types = listOf(standard, french)
+
+        val mixed = Run(
+            jobName = "A", startedAt = 0L, plannedMs = 0L, actualMs = 3_600_000L,
+            interior = 13, exterior = 0, plannedInterior = 15,
+            breakdown = Breakdown.encode(
+                listOf(
+                    TypeCount(1, "Standard", 10, 0),
+                    TypeCount(2, "French", 3, 0),
+                    TypeCount(3, "Skylight", 0, 0)   // planned but none done
+                )
+            )
+        )
+        val legacy = soloRun()   // no breakdown: all Standard
+        val gone = Run(
+            jobName = "C", startedAt = 0L, plannedMs = 0L, actualMs = 3_600_000L,
+            interior = 4, exterior = 0,
+            breakdown = Breakdown.encode(listOf(TypeCount(9, "Arched", 4, 0)))
+        )
+
+        assertEquals(
+            listOf(1L to "Standard", 2L to "French", 9L to "Arched"),
+            runTypes(listOf(mixed, legacy, gone), types)
+        )
+
+        fun shown(typeId: Long?) = listOf(mixed, legacy, gone)
+            .filter { HistoryEntry.RunEntry(it, null).matchesType(typeId, standard) }
+            .map { it.jobName }
+        assertEquals(listOf("A", "B", "C"), shown(null))
+        assertEquals(listOf("A", "B"), shown(1L))
+        assertEquals(listOf("A"), shown(2L))
+        assertEquals(emptyList<String>(), shown(3L))
+
+        val visitOnly = HistoryEntry.VisitEntry(Visit(jobName = "V", arrivedAt = 0L))
+        assertEquals(true, visitOnly.matchesType(null, standard))
+        assertEquals(false, visitOnly.matchesType(1L, standard))
     }
 
     @Suppress("SameParameterValue")
