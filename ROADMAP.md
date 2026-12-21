@@ -128,7 +128,7 @@ has moved, and Settings points to account.heigit.org for keys.
 ## When next working in that area
 
 ### 4. Split the two biggest screens
-- [ ] History split (commit: )
+- [x] History split (commit: see "Split the History screen into files" in git log): cards in `HistoryCards.kt`, filters in `HistoryFilters.kt`; `HistoryScreen.kt` is down to 380 lines
 - [ ] Timer split (commit: )
 
 **Problem:** `ui/history/HistoryScreen.kt` is about 920 lines. `ui/timer/TimerScreen.kt`
