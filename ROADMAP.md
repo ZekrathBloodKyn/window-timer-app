@@ -145,7 +145,7 @@ unit-tested.
   That also fixes #7.
 
 ### 5. Split the unit tests by area
-- [ ] Done (commit: )
+- [x] Done (commit: see "Split the unit tests by area" in git log): `EstimateTest`, `BreakdownTest`, `CrewTest`, `StatsTest`, `HistoryTest` and `RoutingTest`, with shared fixtures in the `TestData` object. The same 64 tests run and pass.
 
 **Problem:** All 64 tests are in `app/src/test/.../PlanAndBreakdownTest.kt`
 (about 890 lines), and its name no longer fits what it covers.
