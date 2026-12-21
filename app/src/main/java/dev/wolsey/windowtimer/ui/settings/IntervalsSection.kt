@@ -8,28 +8,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.timer.IntervalPlan
-import dev.wolsey.windowtimer.timer.IntervalSettings
 import kotlin.math.roundToInt
 
 /** How many evenly spaced alerts the timer gives. Saved as you change it. */
 @Composable
-fun IntervalsSection() {
-    val context = LocalContext.current
-    var plan by remember { mutableStateOf(IntervalSettings.load(context)) }
-
-    fun update(next: IntervalPlan) {
-        plan = next
-        IntervalSettings.save(context, next)
-    }
+fun IntervalsSection(plan: IntervalPlan, onChange: (IntervalPlan) -> Unit) {
+    fun update(next: IntervalPlan) = onChange(next)
 
     fun everyText(count: Int): String {
         val percent = 100.0 / count

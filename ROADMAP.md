@@ -146,16 +146,31 @@ unit-tested.
   scope ends, so ViewModels only need `viewModelScope` for screen work.)
 
 **ViewModel step:**
-- [x] Timer (commit addcbfc, 2026-12-21): `TimerViewModel`, scoped to the activity, so it
-  replaced the Timer inputs held in `MainActivity`; a `SavedStateHandle` keeps them if
+- [x] Timer (commit addcbfc, 2026-12-21): `TimerViewModel` replaced the Timer inputs held
+  in `MainActivity` (it now belongs to the Timer's back-stack entry); a `SavedStateHandle` keeps them if
   Android kills the app. The state is one `TimerUiState`, built by the pure
   `timerUiState()` (unit-tested in `TimerStateTest`). Checked on the emulator: inputs
   survive other screens, rotation and process death; start, pause, resume, finish, cancel,
   the interrupted-run prompt, saving and picking a job, and Settings changes to the alerts.
-- [ ] History, Jobs, Route and Settings. MainActivity switches screens with a plain
-  `when`, so a ViewModel from `viewModel()` would live as long as the activity. That's
-  right for the Timer, but these screens start fresh each time today, so either key
-  their ViewModels to each visit or move to Navigation Compose first.
+- [x] Navigation Compose (commit 419dd1f): type-safe routes. The Timer is the start
+  destination and stays at the bottom of the back stack, so its ViewModel keeps the inputs
+  while other screens are open; the other screens start fresh on each visit.
+- [x] History (c3efa2e), Jobs (9a76581) and Route (b7ae75b): a ViewModel each, belonging to
+  the screen's visit, with the state built by a pure function (`historyUiState`,
+  `jobsUiState`, `routeUiState`) and unit-tested. Filters, searches and the route are kept
+  over rotation and if Android kills the app.
+- [x] Settings (commit: see "Move the Settings screen's state into a ViewModel"): one
+  `SettingsViewModel`; the sections take values and callbacks. The add/edit dialogs that
+  refuse a taken name share `NameCheckedEditor` (unit-tested).
+- [x] Text fields (commit: see "Keep typed text in Compose state"): what's typed is held
+  in Compose state in the ViewModels, not a `StateFlow`, so a field never reads back a
+  stale value (dropped letters, a jumping cursor). Fast typing checked on the emulator.
+- [ ] Later, if wanted: a few widgets still read the stores themselves: `JobNameField`
+  (job list), `JobNotesSection`/`JobNotesDialog`, `SavedCrewChips` (saved crews and the
+  save) and `AlertEditor` (choosing a sound file, test playback). They work; moving them
+  is tidying, not a fix.
+- [ ] Later, if wanted: Compose 1.13 marks value-based `TextField` deprecated in favor of
+  `TextFieldState`. It still works; moving over is a separate change across every field.
 
 ### 5. Split the unit tests by area
 - [x] Done (commit: see "Split the unit tests by area" in git log): `EstimateTest`, `BreakdownTest`, `CrewTest`, `StatsTest`, `HistoryTest` and `RoutingTest`, with shared fixtures in the `TestData` object. The same 64 tests run and pass.

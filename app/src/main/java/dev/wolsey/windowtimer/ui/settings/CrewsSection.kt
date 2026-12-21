@@ -9,29 +9,22 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.SavedCrew
-import dev.wolsey.windowtimer.data.store.PersonStore
-import dev.wolsey.windowtimer.data.store.SavedCrewStore
-import kotlinx.coroutines.launch
+import dev.wolsey.windowtimer.ui.Editing
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 
 @Composable
-fun CrewsSection() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
-    val crews by remember { SavedCrewStore.crews(context) }.collectAsState(initial = emptyList())
-    var editing by remember { mutableStateOf<SavedCrew?>(null) }
-
+fun CrewsSection(
+    people: List<Person>,
+    crews: List<SavedCrew>,
+    editing: Editing<SavedCrew>?,
+    editor: NameCheckedEditor<SavedCrew>,
+    onDelete: (SavedCrew) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Crews", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -52,8 +45,8 @@ fun CrewsSection() {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                TextButton(onClick = { editing = crew }) { Text("Edit") }
-                TextButton(onClick = { scope.launch { SavedCrewStore.delete(context, crew.id) } }) {
+                TextButton(onClick = { editor.edit(crew) }) { Text("Edit") }
+                TextButton(onClick = { onDelete(crew) }) {
                     Text("Delete")
                 }
             }
@@ -61,15 +54,21 @@ fun CrewsSection() {
 
         OutlinedButton(
             enabled = people.size > 1,
-            onClick = { editing = SavedCrew("", "") }
+            onClick = { editor.edit(SavedCrew("", "")) }
         ) { Text("Add crew") }
         if (people.size <= 1) {
             Text("Add another person above to make a crew.", style = MaterialTheme.typography.bodySmall)
         }
     }
 
-    editing?.let {
-        @Suppress("AssignedValueIsNeverRead")
-        CrewDialog(people = people, crew = it, onDismiss = { editing = null })
+    editing?.initial?.let {
+        CrewDialog(
+            people = people,
+            crew = it,
+            nameTaken = editing.nameTaken,
+            onNameChange = editor::nameChanged,
+            onSave = editor::save,
+            onDismiss = editor::close
+        )
     }
 }

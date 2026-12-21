@@ -19,16 +19,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.TypePace
@@ -36,21 +33,19 @@ import dev.wolsey.windowtimer.data.TypePaces
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.paceFor
-import dev.wolsey.windowtimer.data.store.PersonStore
-import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.typePaceMap
-import kotlinx.coroutines.launch
+import dev.wolsey.windowtimer.ui.Editing
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 
 /** The people who can work a job, each with their own pace for every window type. */
 @Composable
-fun PeopleSection() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
-
-    var editing by remember { mutableStateOf<Person?>(null) }
-    var adding by remember { mutableStateOf(false) }
-
+fun PeopleSection(
+    people: List<Person>,
+    types: List<WindowType>,
+    editing: Editing<Person>?,
+    editor: NameCheckedEditor<Person>,
+    onDelete: (Person) -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("People", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -73,37 +68,30 @@ fun PeopleSection() {
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
-                IconButton(onClick = { editing = person }) {
+                IconButton(onClick = { editor.edit(person) }) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit ${person.name}")
                 }
                 if (!person.isOwner) {
-                    IconButton(onClick = { scope.launch { PersonStore.delete(context, person) } }) {
+                    IconButton(onClick = { onDelete(person) }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete ${person.name}")
                     }
                 }
             }
         }
 
-        OutlinedButton(onClick = { adding = true }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = editor::add, modifier = Modifier.fillMaxWidth()) {
             Text("Add person")
         }
     }
 
-    @Suppress("AssignedValueIsNeverRead")
-    if (adding) {
+    editing?.let {
         EditPersonDialog(
-            initial = null,
-            onSave = { PersonStore.save(context, it) },
-            onDismiss = { adding = false }
-        )
-    }
-
-    @Suppress("AssignedValueIsNeverRead")
-    editing?.let { person ->
-        EditPersonDialog(
-            initial = person,
-            onSave = { PersonStore.save(context, it) },
-            onDismiss = { editing = null }
+            initial = it.initial,
+            types = types,
+            nameTaken = it.nameTaken,
+            onNameChange = editor::nameChanged,
+            onSave = editor::save,
+            onDismiss = editor::close
         )
     }
 }
@@ -111,20 +99,18 @@ fun PeopleSection() {
 @Composable
 private fun EditPersonDialog(
     initial: Person?,
-    onSave: suspend (Person) -> Boolean,
+    types: List<WindowType>,
+    nameTaken: Boolean,
+    onNameChange: () -> Unit,
+    onSave: (Person) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
     val standard = types.firstOrNull { it.isStandard }
     val otherTypes = types.filter { !it.isStandard }
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var interior by remember { mutableStateOf((initial?.interiorPace ?: 24).toString()) }
     var exterior by remember { mutableStateOf((initial?.exteriorPace ?: 22).toString()) }
-    var nameTaken by remember { mutableStateOf(false) }
 
     // Per-type boxes, keyed by type id. Blank means "scale from Standard".
     val typeInterior = remember {
@@ -155,7 +141,7 @@ private fun EditPersonDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(30); nameTaken = false },
+                    onValueChange = { name = it.take(30); onNameChange() },
                     label = { Text("Name") },
                     singleLine = true,
                     isError = nameTaken,
@@ -249,10 +235,7 @@ private fun EditPersonDialog(
                         exteriorPace = exteriorPace,
                         typePaces = TypePaces.encode(kept + edited)
                     )
-                    scope.launch {
-                        @Suppress("AssignedValueIsNeverRead")
-                        if (onSave(person)) onDismiss() else nameTaken = true
-                    }
+                    onSave(person)
                 }
             ) { Text("Save") }
         },

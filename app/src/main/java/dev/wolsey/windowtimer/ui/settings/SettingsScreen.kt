@@ -17,22 +17,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import dev.wolsey.windowtimer.alerts.AlertSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 
+/**
+ * Everything that can be set up: the shop, routing, window types, people, crews and alerts.
+ * Its values and what changing them does are in [SettingsViewModel]; each change is saved
+ * as it's made.
+ */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val configs = remember {
-        mutableStateListOf(*AlertSettings.load(context).toTypedArray())
-    }
-
-    // System back gesture/button returns to the timer.
+fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -49,37 +48,30 @@ fun SettingsScreen(onBack: () -> Unit) {
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
         }
 
-        ShopAddressSection()
+        ShopAddressSection(viewModel.shopAddress, viewModel::onShopAddressChange)
 
-        RoutingSection()
+        RoutingSection(viewModel.apiKey, viewModel::onApiKeyChange)
 
-        WindowTypesSection()
+        WindowTypesSection(state.types, state.editingType, viewModel.typeEditor, viewModel::deleteType)
 
-        PeopleSection()
+        PeopleSection(
+            state.people, state.types, state.editingPerson, viewModel.personEditor, viewModel::deletePerson
+        )
 
-        CrewsSection()
+        CrewsSection(state.people, state.crews, state.editingCrew, viewModel.crewEditor, viewModel::deleteCrew)
 
-        IntervalsSection()
+        IntervalsSection(state.plan, viewModel::setPlan)
 
-        configs.forEachIndexed { index, config ->
+        state.alerts.forEachIndexed { index, config ->
             AlertEditor(
                 index = index,
                 config = config,
-                onChange = { updated ->
-                    configs[index] = updated
-                    AlertSettings.save(context, index, updated)
-                }
+                onChange = { updated -> viewModel.setAlert(index, updated) }
             )
         }
 
         OutlinedButton(
-            onClick = {
-                AlertSettings.defaults.forEachIndexed { index, default ->
-                    AlertSettings.deleteSound(context, index)
-                    configs[index] = default
-                    AlertSettings.save(context, index, default)
-                }
-            },
+            onClick = viewModel::resetAlerts,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Reset alerts to defaults")

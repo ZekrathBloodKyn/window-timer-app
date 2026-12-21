@@ -12,27 +12,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.SavedCrew
-import dev.wolsey.windowtimer.data.store.SavedCrewStore
 import dev.wolsey.windowtimer.ui.timer.CrewChips
-import kotlinx.coroutines.launch
 
 /** [crew] with id 0 is a new crew; otherwise it's edited in place. */
 @Composable
 fun CrewDialog(
     people: List<Person>,
     crew: SavedCrew,
+    nameTaken: Boolean,
+    onNameChange: () -> Unit,
+    onSave: (SavedCrew) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
     var name by remember { mutableStateOf(crew.name) }
     var ids by remember {
         mutableStateOf(
@@ -40,7 +36,6 @@ fun CrewDialog(
                 .ifEmpty { listOfNotNull(people.firstOrNull()?.id) }
         )
     }
-    var taken by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -49,11 +44,11 @@ fun CrewDialog(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(30); taken = false },
+                    onValueChange = { name = it.take(30); onNameChange() },
                     label = { Text("Crew name") },
                     singleLine = true,
-                    isError = taken,
-                    supportingText = { if (taken) Text("A crew with that name already exists") },
+                    isError = nameTaken,
+                    supportingText = { if (nameTaken) Text("A crew with that name already exists") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("Who's in it", style = MaterialTheme.typography.titleSmall)
@@ -64,14 +59,7 @@ fun CrewDialog(
             TextButton(
                 enabled = name.isNotBlank() && ids.isNotEmpty(),
                 onClick = {
-                    scope.launch {
-                        val saved = SavedCrewStore.save(
-                            context,
-                            crew.copy(name = name.trim(), memberIds = SavedCrew.join(ids))
-                        )
-                        @Suppress("AssignedValueIsNeverRead")
-                        if (saved) onDismiss() else taken = true
-                    }
+                    onSave(crew.copy(name = name.trim(), memberIds = SavedCrew.join(ids)))
                 }
             ) { Text("Save") }
         },
