@@ -36,6 +36,12 @@ android {
     buildFeatures {
         compose = true
     }
+    // The upgrade test builds each old database from the schemas Room saved.
+    sourceSets {
+        getByName("androidTest") {
+            assets.directories.add("$projectDir/schemas")
+        }
+    }
 }
 
 ksp {
@@ -54,10 +60,15 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
+    // Lifecycle brings in 1.7.3, and the upgrade test runs on the app's copy; Room's test
+    // library needs 1.8 or it fails with AbstractMethodError. Drop this once Lifecycle
+    // brings in 1.8 itself.
+    implementation(libs.kotlinx.serialization.core)
     testImplementation(libs.junit)
     testImplementation(libs.json)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)

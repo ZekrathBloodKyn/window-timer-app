@@ -36,7 +36,29 @@ is lost with no way back.
 reopen it to the same elapsed time, plan and marks.
 
 ### 2. Test the database upgrades
-- [ ] Done (commit: )
+- [x] Done (commit: see "Test the database upgrades" in git log)
+
+`app/src/androidTest/.../DatabaseUpgradeTest.kt` upgrades every step on its own, carries
+a version 1 job and run through to the newest version and reads them back with the app's
+own code, and covers `MIGRATION_6_7` on a version 6 database without the places table.
+It finds the newest version from the saved schemas, so a new version is covered as soon
+as its schema is saved; only a hand-written step needs adding to its `MIGRATIONS`.
+Passed on a phone on 2026-12-21, and fails as it should with the 6 to 7 step left out.
+
+**Running it on a phone that has real data:** don't use `connectedAndroidTest`. It
+uninstalls the app afterwards, which deletes its data. Instead:
+
+```
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -e class dev.wolsey.windowtimer.DatabaseUpgradeTest \
+    dev.wolsey.windowtimer.test/androidx.test.runner.AndroidJUnitRunner
+adb uninstall dev.wolsey.windowtimer.test
+```
+
+The test's databases have their own names and are deleted afterwards. Instrumenting
+restarts the app's process, so don't run it during a real run.
 
 **Problem:** Upgrades cover versions 1 to 11 (9 automatic steps plus `MIGRATION_6_7`
 written by hand in `data/db/AppDatabase.kt`), but `app/src/androidTest` has no tests.
@@ -50,7 +72,7 @@ An upgrade that breaks crashes the app on start for anyone with existing data.
   survived.
 - From then on, add each new version's step to this test when the version goes up.
 
-**Done when:** `./gradlew :app:connectedDebugAndroidTest` passes on a device or emulator.
+**Done when:** the test passes on a device or emulator.
 
 ### 3. Decide what gets backed up
 - [ ] Done (commit: )
@@ -153,3 +175,10 @@ Lint's 8 warnings at the review:
 
 Do these in a commit of their own. Run the unit tests and the upgrade test from #2
 afterwards. Kotlin 2.5 may need a matching KSP version.
+
+Also check the `kotlinx-serialization-core` 1.8.1 pin added for #2 (lint suggests 1.13.0).
+It's only there because Lifecycle 2.11.0 brings in 1.7.3 and Room's test library needs
+1.8. Once the Lifecycle version brings in 1.8 or later itself
+(`./gradlew :app:dependencyInsight --configuration debugRuntimeClasspath --dependency
+kotlinx-serialization-core`), remove the pin from `app/build.gradle.kts` and
+`libs.versions.toml`.
