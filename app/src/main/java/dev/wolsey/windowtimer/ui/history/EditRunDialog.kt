@@ -13,6 +13,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,10 +28,14 @@ import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.TypeStore
+import dev.wolsey.windowtimer.ui.timer.CountRow
+import dev.wolsey.windowtimer.ui.timer.TypeCountRows
+import dev.wolsey.windowtimer.ui.timer.toCounts
+import dev.wolsey.windowtimer.ui.timer.toRows
 
 /**
- * Edits the name, actual time, and who did how many windows of each type for a recorded run.
- * The date, estimate and planned counts stay as they were.
+ * Edits the name, actual time, planned windows, and who did how many windows of each type
+ * for a recorded run. The date and the estimate stay as they were.
  */
 @Composable
 fun EditRunDialog(
@@ -51,11 +56,16 @@ fun EditRunDialog(
     val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
     val crewState = rememberCrewEditState(run, people, standard)
 
-    val plannedText = standard?.let {
-        Breakdown.describe(
-            Breakdown.resolve(run.plannedBreakdown, run.plannedInterior, run.plannedExterior, it)
-        )
-    }.orEmpty()
+    // Filled in once the Standard type has loaded, so runs saved before window types
+    // existed show up as Standard.
+    var plannedRows by remember { mutableStateOf<List<CountRow>?>(null) }
+    LaunchedEffect(standard?.id) {
+        if (plannedRows == null && standard != null) {
+            plannedRows = Breakdown.resolve(
+                run.plannedBreakdown, run.plannedInterior, run.plannedExterior, standard
+            ).toRows().ifEmpty { listOf(CountRow(standard.id, standard.name)) }
+        }
+    }
 
     val newSeconds = (hours.toLongOrNull() ?: 0L) * 3600 +
             (minutes.toLongOrNull() ?: 0L) * 60 +
@@ -109,10 +119,17 @@ fun EditRunDialog(
                     )
                 }
 
-                Text("Windows done", style = MaterialTheme.typography.titleSmall)
-                if (plannedText.isNotBlank() && run.plannedMs > 0) {
-                    Text("Planned: $plannedText", style = MaterialTheme.typography.bodySmall)
+                Text("Planned windows", style = MaterialTheme.typography.titleSmall)
+                plannedRows?.let { current ->
+                    TypeCountRows(
+                        rows = current,
+                        types = types,
+                        onRowsChange = { plannedRows = it },
+                        enabled = true
+                    )
                 }
+
+                Text("Windows done", style = MaterialTheme.typography.titleSmall)
                 if (crewState.loaded) {
                     CrewEditor(crewState, types, standard, run.startedAt)
                 }
@@ -120,10 +137,11 @@ fun EditRunDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = timeValid && crewState.loaded,
+                enabled = timeValid && crewState.loaded && plannedRows != null,
                 onClick = {
                     val members = crewState.members()
                     val totals = Crew.totals(members)
+                    val planned = plannedRows?.toCounts() ?: return@TextButton
                     onSave(
                         run.copy(
                             jobName = name.trim(),
@@ -131,6 +149,9 @@ fun EditRunDialog(
                             interior = Breakdown.totalInterior(totals),
                             exterior = Breakdown.totalExterior(totals),
                             breakdown = Breakdown.encode(totals),
+                            plannedInterior = Breakdown.totalInterior(planned),
+                            plannedExterior = Breakdown.totalExterior(planned),
+                            plannedBreakdown = Breakdown.encode(planned),
                             crew = Crew.encode(members)
                         )
                     )

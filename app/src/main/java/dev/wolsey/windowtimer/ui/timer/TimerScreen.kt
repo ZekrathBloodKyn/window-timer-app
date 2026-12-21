@@ -110,6 +110,7 @@ fun TimerScreen(
     var showFinish by remember { mutableStateOf(false) }
     var finishElapsedMs by remember { mutableLongStateOf(0L) }
     var counterFor by remember { mutableStateOf<Pair<Long, WindowKind>?>(null) }
+    var editingPlan by remember { mutableStateOf(false) }
     // Reminders waiting for the job that was just picked, shown as a popup.
     var reminders by remember { mutableStateOf<Pair<String, List<JobNote>>?>(null) }
 
@@ -412,6 +413,11 @@ fun TimerScreen(
             enabled = !running,
             onCount = { typeId, kind -> counterFor = typeId to kind }
         )
+        if (running) {
+            OutlinedButton(onClick = { editingPlan = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Edit planned windows")
+            }
+        }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -655,6 +661,33 @@ fun TimerScreen(
                 if (a.startMs >= NOT_HERE_MS) a.copy(startMs = finishElapsedMs) else a
             },
             elapsedMs = finishElapsedMs,
+        )
+    }
+
+    @Suppress("AssignedValueIsNeverRead")
+    if (editingPlan) {
+        EditPlannedDialog(
+            rows = rows,
+            types = types,
+            stopwatch = isStopwatch,
+            onSave = { newRows ->
+                editingPlan = false
+                onRowsChange(newRows)
+                val newCounts = newRows.toCounts()
+                // Re-time from the new counts. The service also keeps them as the planned
+                // counts for the run; a stopwatch just records them.
+                context.startService(
+                    Intent(context, TimerService::class.java)
+                        .setAction(TimerService.ACTION_RETIME)
+                        .putExtra(TimerService.EXTRA_TOTAL_MS, totalMillis(newCounts, types, crew, offsets))
+                        .putExtra(TimerService.EXTRA_INTERIOR_MS, interiorMillis(newCounts, types, crew, offsets))
+                        .putExtra(TimerService.EXTRA_INTERIOR, Breakdown.totalInterior(newCounts))
+                        .putExtra(TimerService.EXTRA_EXTERIOR, Breakdown.totalExterior(newCounts))
+                        .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(newCounts))
+                )
+                Toast.makeText(context, "Planned windows updated", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { editingPlan = false }
         )
     }
 

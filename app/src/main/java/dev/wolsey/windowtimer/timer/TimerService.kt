@@ -113,10 +113,19 @@ class TimerService : Service() {
             ACTION_CANCEL -> stop()
             ACTION_PAUSE -> pause()
             ACTION_RESUME -> resume()
-            ACTION_RETIME -> retime(
-                intent.getLongExtra(EXTRA_TOTAL_MS, 0L),
-                intent.getLongExtra(EXTRA_INTERIOR_MS, 0L)
-            )
+            ACTION_RETIME -> {
+                // Planned counts edited mid-run come with the re-time; they're what gets
+                // recorded as planned when the run is finished.
+                if (running && intent.hasExtra(EXTRA_BREAKDOWN)) {
+                    plannedBreakdown = intent.getStringExtra(EXTRA_BREAKDOWN).orEmpty()
+                    interiorCount = intent.getIntExtra(EXTRA_INTERIOR, interiorCount)
+                    exteriorCount = intent.getIntExtra(EXTRA_EXTERIOR, exteriorCount)
+                }
+                retime(
+                    intent.getLongExtra(EXTRA_TOTAL_MS, 0L),
+                    intent.getLongExtra(EXTRA_INTERIOR_MS, 0L)
+                )
+            }
 
         }
         return START_NOT_STICKY
