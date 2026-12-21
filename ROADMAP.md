@@ -1,0 +1,149 @@
+# Code health roadmap
+
+From the code health review on 2026-12-20. Work top to bottom: earlier items carry more
+risk. Tick an item's box and add the commit when it's done; add new findings at the end
+of the right section.
+
+**State at the review:** builds clean, no compiler warnings, lint has 0 errors and 8
+version-bump warnings, 64 unit tests passing, database at version 11.
+
+---
+
+## Do first
+
+### 1. Recover a run that was interrupted
+- [ ] Done (commit: )
+
+**Problem:** A run in progress lives only in memory. `TimerService` keeps `running`,
+`startRealtime`, `totalMs`, `paused`, `pausedElapsedMs`, `marks`, `stopwatch` and
+`firedCount` as fields on its companion object (`timer/TimerService.kt:56-63`), and
+`onStartCommand` returns `START_NOT_STICKY`. If Android kills the app mid-job, the run
+is lost with no way back.
+
+**Plan:**
+- Save the run's state to SharedPreferences whenever it changes: start, pause, resume,
+  plan edits, marks, finish and cancel. Use wall-clock times as well as
+  `elapsedRealtime`, since the realtime clock restarts when the phone reboots.
+- When the app opens and finds a saved run with no live service, offer to resume it or
+  finish it as it stood.
+- Clear the saved state on finish and cancel.
+
+**Done when:** you can kill the app mid-run (`adb shell am kill`, or force stop) and
+reopen it to the same elapsed time, plan and marks.
+
+### 2. Test the database upgrades
+- [ ] Done (commit: )
+
+**Problem:** Upgrades cover versions 1 to 11 (9 automatic steps plus `MIGRATION_6_7`
+written by hand in `data/db/AppDatabase.kt`), but `app/src/androidTest` has no tests.
+An upgrade that breaks crashes the app on start for anyone with existing data.
+
+**Plan:**
+- Add `androidx.room:room-testing` to `androidTestImplementation`, and the
+  `app/schemas` folder to the androidTest assets.
+- Write one test with `MigrationTestHelper` that creates a version 1 database, inserts a
+  row in each table, upgrades step by step to the latest version, and checks the data
+  survived.
+- From then on, add each new version's step to this test when the version goes up.
+
+**Done when:** `./gradlew :app:connectedDebugAndroidTest` passes on a device or emulator.
+
+### 3. Decide what gets backed up
+- [ ] Done (commit: )
+
+**Problem:** `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` are
+still Android Studio's commented-out templates, with `allowBackup="true"`. So Android
+backs up everything, including the OpenRouteService key, which is in the SharedPreferences
+file written by `data/RoutingSettings.kt`.
+
+**Plan:** Keep the database and settings in backups (so a new phone gets the history),
+but leave out the preferences file that holds the key. Write the rules in both files:
+`backup_rules.xml` for Android 11 and below, `data_extraction_rules.xml` for 12 and up.
+
+**Done when:** the rules are written on purpose, and `adb shell bmgr backupnow` followed
+by a restore brings back the history but not the key.
+
+---
+
+## When next working in that area
+
+### 4. Split the two biggest screens
+- [ ] History split (commit: )
+- [ ] Timer split (commit: )
+
+**Problem:** `ui/history/HistoryScreen.kt` is about 920 lines. `ui/timer/TimerScreen.kt`
+is about 750 lines; its main composable takes 14 parameters and holds about 20 pieces of
+state. Logic and UI are tangled together, so only the pure helper functions can be
+unit-tested.
+
+**Plan:**
+- Cheap step: move History's cards (`RunCard`, `RunDetails`, `MultiRunVisitCard`,
+  `VisitCard`, `SummaryCard`) and its filters (`JobFilter`, `TypeFilter`,
+  `FilterDropdown`) into their own files. Do the same for the Timer screen's sections.
+  The behavior stays the same.
+- Bigger step, later: a ViewModel per screen holding the state and the database calls.
+  That also fixes #7.
+
+### 5. Split the unit tests by area
+- [ ] Done (commit: )
+
+**Problem:** All 64 tests are in `app/src/test/.../PlanAndBreakdownTest.kt`
+(about 890 lines), and its name no longer fits what it covers.
+
+**Plan:** Split it into files by area: plans and intervals, breakdowns and types, crews
+and time away, stats, history entries and filters, routing. Move the shared helpers
+(`day()` and the like) into a small test utilities file.
+
+### 6. Keep the stored ID lists in check
+- [ ] Decided (commit: )
+
+**Problem:** Some lists are stored as encoded text instead of in their own tables: visit
+people as comma-separated IDs (`Visit.people`), and crews and breakdowns as JSON
+(`Run.crew`, `Run.breakdown`). The database can't keep the IDs valid. A deleted
+person's ID stays in old runs and visits, and every reader has to skip unknown IDs.
+
+**Plan:** Fine at this size, so no change now. Revisit before building more features on
+these fields, such as per-person reports. The fix then would be join tables
+(`visit_people`, `run_crew`) with foreign keys, moving the data over in a migration.
+
+### 7. Stop saves being lost when a screen closes
+- [ ] Done (commit: )
+
+**Problem:** History and the dialogs save through `rememberCoroutineScope()`, for
+example `scope.launch { RunStore.update(...) }`. Leaving the screen just as a save
+starts can cancel it. Transactions mean nothing is left half-written, but the change can
+be lost.
+
+**Plan:** Run saves in an app-wide scope, such as a `CoroutineScope(SupervisorJob() +
+Dispatchers.IO)` on an `Application` class, or in a ViewModel scope after #4.
+
+---
+
+## Before publishing or sharing APKs
+
+### 8. Release build settings
+- [ ] Done (commit: )
+
+- `isMinifyEnabled = false` in `app/build.gradle.kts`: turn on shrinking and check that
+  `proguard-rules.pro` keeps what Room and `org.json` need.
+- `versionCode = 1`, `versionName = "1.0"`: raise them with every release.
+- Set up release signing, with the keystore kept out of git.
+
+### 9. Version bumps
+- [ ] Done (commit: )
+
+Lint's 8 warnings at the review:
+
+| What | From | To |
+|---|---|---|
+| Gradle | 9.9.0 | 9.9.4 |
+| Android Gradle plugin | 9.1.1 | 9.5.3 |
+| Kotlin Compose plugin | 2.4.21 | 2.5.0 |
+| Compose BOM | 2026.09.00 | 2026.12.00 |
+| core-ktx | 1.19.1 | 1.20.0 |
+| lifecycle-runtime-ktx | 2.11.0 | 2.11.1 |
+| activity-compose | 1.13.0 | 1.13.1 |
+| org.json (tests) | 20260814 | 20261213 |
+
+Do these in a commit of their own. Run the unit tests and the upgrade test from #2
+afterwards. Kotlin 2.5 may need a matching KSP version.
