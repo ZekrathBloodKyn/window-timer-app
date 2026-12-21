@@ -2,6 +2,8 @@ package dev.wolsey.windowtimer.timer
 
 import android.content.Context
 import androidx.core.content.edit
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.roundToInt
 
 /** How the timer's alerts are spaced. The defaults are four alerts over the whole estimate. */
@@ -113,6 +115,31 @@ private fun segment(start: Long, length: Long, n: Int, group: IntervalGroup, pre
             group = group
         )
     }
+
+/**
+ * How many windows should be done when each of [marks] goes off, if the work keeps to the
+ * estimate: the mark's share of its group's windows. A mark over the whole job counts
+ * [interior] and [exterior] together; one in a separate interior or exterior group counts
+ * only that kind. Not rounded, so 10 windows over 4 marks gives 2.5, 5, 7.5 and 10.
+ */
+fun windowsAtMarks(marks: List<Mark>, interior: Int, exterior: Int): List<Double> {
+    val groupSizes = marks.groupingBy { it.group }.eachCount()
+    val seen = mutableMapOf<IntervalGroup, Int>()
+    return marks.map { mark ->
+        val k = (seen[mark.group] ?: 0) + 1
+        seen[mark.group] = k
+        val windows = when (mark.group) {
+            IntervalGroup.ALL -> interior + exterior
+            IntervalGroup.INTERIOR -> interior
+            IntervalGroup.EXTERIOR -> exterior
+        }
+        windows * k.toDouble() / groupSizes.getValue(mark.group)
+    }
+}
+
+/** A window count to two decimal places at most, without trailing zeros: "5", "2.5", "3.33". */
+fun formatWindows(windows: Double): String =
+    BigDecimal.valueOf(windows).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 /** The last alert of a group is the final sound; the rest spread over early, middle and late. */
 fun soundStage(k: Int, n: Int): Int =

@@ -8,11 +8,13 @@ import dev.wolsey.windowtimer.timer.IntervalPlan
 import dev.wolsey.windowtimer.timer.buildMarks
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.formatCountdown
+import dev.wolsey.windowtimer.timer.formatWindows
 import dev.wolsey.windowtimer.timer.interiorMillis
 import dev.wolsey.windowtimer.timer.markMillis
 import dev.wolsey.windowtimer.timer.nextStopwatchAlert
 import dev.wolsey.windowtimer.timer.soundStage
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.timer.windowsAtMarks
 import junit.framework.TestCase.assertEquals
 import org.junit.Assert
 import org.junit.Test
@@ -159,5 +161,43 @@ class EstimateTest {
         assertEquals(2 * every, nextStopwatchAlert(every, every))
         assertEquals(2 * every, nextStopwatchAlert(every + 200, every))
         assertEquals(5 * every, nextStopwatchAlert(4 * every + 1, every))
+    }
+
+    @Test
+    fun marksShowTheirShareOfAllTheWindows() {
+        val marks = buildMarks(4 * hour, 2 * hour, IntervalPlan(count = 4))
+        // 12 interior and 8 exterior: a quarter of the 20 at each mark.
+        assertEquals(listOf(5.0, 10.0, 15.0, 20.0), windowsAtMarks(marks, 12, 8))
+    }
+
+    @Test
+    fun marksKeepDecimals() {
+        val quarters = buildMarks(hour, 0L, IntervalPlan(count = 4))
+        assertEquals(listOf(2.5, 5.0, 7.5, 10.0), windowsAtMarks(quarters, 10, 0))
+        val thirds = windowsAtMarks(buildMarks(hour, 0L, IntervalPlan(count = 3)), 10, 0)
+        assertEquals(10.0 / 3, thirds[0], 1e-9)
+        assertEquals(20.0 / 3, thirds[1], 1e-9)
+        assertEquals(10.0, thirds[2], 1e-9)
+    }
+
+    @Test
+    fun separateGroupsCountOnlyTheirOwnKind() {
+        val plan = IntervalPlan(separate = true, interiorCount = 4, exteriorCount = 2)
+        val marks = buildMarks(3 * hour, 2 * hour, plan)
+        // Interior first: 12 interior in quarters, then 8 exterior in halves.
+        assertEquals(listOf(3.0, 6.0, 9.0, 12.0, 4.0, 8.0), windowsAtMarks(marks, 12, 8))
+        val exteriorFirst = buildMarks(3 * hour, 2 * hour, plan.copy(interiorFirst = false))
+        assertEquals(listOf(4.0, 8.0, 3.0, 6.0, 9.0, 12.0), windowsAtMarks(exteriorFirst, 12, 8))
+    }
+
+    @Test
+    fun windowCountsShowUpToTwoDecimals() {
+        assertEquals("5", formatWindows(5.0))
+        assertEquals("2.5", formatWindows(2.5))
+        assertEquals("3.33", formatWindows(10.0 / 3))
+        assertEquals("6.67", formatWindows(20.0 / 3))
+        assertEquals("2.68", formatWindows(2.675))
+        assertEquals("10", formatWindows(10.0))
+        assertEquals("0", formatWindows(0.0))
     }
 }

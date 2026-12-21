@@ -57,6 +57,7 @@ import dev.wolsey.windowtimer.timer.buildMarks
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.interiorMillis
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.timer.windowsAtMarks
 import dev.wolsey.windowtimer.ui.jobs.JobNotesSection
 import dev.wolsey.windowtimer.ui.jobs.ReminderPopup
 import kotlinx.coroutines.delay
@@ -389,7 +390,14 @@ fun TimerScreen(
 
         EstimateText(isStopwatch, canStart, total, crew.size, interiorCount, exteriorCount)
         ClockText(isStopwatch, running, paused, canStart, elapsed, total)
-        if (!isStopwatch) MarkList(marks, fired, running, canStart, elapsed)
+        if (!isStopwatch) MarkList(
+            marks = marks,
+            windows = windowsAtMarks(marks, interiorCount, exteriorCount),
+            fired = fired,
+            running = running,
+            canStart = canStart,
+            elapsed = elapsed
+        )
 
         RunButtons(
             running = running,

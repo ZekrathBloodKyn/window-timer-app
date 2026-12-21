@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import dev.wolsey.windowtimer.timer.Mark
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.formatCountdown
+import dev.wolsey.windowtimer.timer.formatWindows
 
 // The Timer screen's clock: the estimate, the time, the alert marks and the run buttons.
 // Times are in milliseconds; [elapsed] is how far the run has got, [total] its estimate.
@@ -78,9 +79,19 @@ internal fun ClockText(
     )
 }
 
-/** The alerts in order, ticked once they've gone off ([fired] of them so far). */
+/**
+ * The alerts in order, ticked once they've gone off ([fired] of them so far). Each shows how
+ * many windows should be done by then: [windows] holds one count per mark.
+ */
 @Composable
-internal fun MarkList(marks: List<Mark>, fired: Int, running: Boolean, canStart: Boolean, elapsed: Long) {
+internal fun MarkList(
+    marks: List<Mark>,
+    windows: List<Double>,
+    fired: Int,
+    running: Boolean,
+    canStart: Boolean,
+    elapsed: Long
+) {
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.fillMaxWidth()
@@ -92,10 +103,23 @@ internal fun MarkList(marks: List<Mark>, fired: Int, running: Boolean, canStart:
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${if (done) "✓" else "·"}  ${mark.label}",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${if (done) "✓" else "·"}  ${mark.label}",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    windows.getOrNull(index)?.takeIf { canStart }?.let {
+                        val count = formatWindows(it)
+                        Text(
+                            text = "  ·  $count window${if (count == "1") "" else "s"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
                 val markMs = mark.timeMs
                 val remaining = markMs - elapsed
 
