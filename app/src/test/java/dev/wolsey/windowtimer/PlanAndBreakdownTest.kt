@@ -33,6 +33,7 @@ import dev.wolsey.windowtimer.timer.totalMillis
 import dev.wolsey.windowtimer.ui.history.HistoryEntry
 import dev.wolsey.windowtimer.ui.history.TimeFramePreset
 import dev.wolsey.windowtimer.ui.history.buildEntries
+import dev.wolsey.windowtimer.ui.history.filterSummary
 import dev.wolsey.windowtimer.ui.history.narrowed
 import dev.wolsey.windowtimer.ui.history.matchesPerson
 import dev.wolsey.windowtimer.ui.history.matchesTypes
@@ -445,6 +446,20 @@ class PlanAndBreakdownTest {
         // Narrowing never loses the full list the card counts from.
         assertEquals(3, (entry.narrowed(emptySet(), null, 2L, ownerId)
                 as HistoryEntry.MultiRunVisitEntry).allRuns.size)
+    }
+
+    @Test
+    fun foldedFiltersSayWhatTheyAreSetTo() {
+        assertEquals("Last 30 days", filterSummary("Last 30 days", null, emptyList(), emptyList()))
+        assertEquals(
+            "This week · Sam · Smith House · Standard",
+            filterSummary("This week", "Sam", listOf("Smith House"), listOf("Standard"))
+        )
+        assertEquals(
+            "All time · 3 jobs · 2 types",
+            filterSummary("All time", null, listOf("A", "B", "C"), listOf("X", "Y"))
+        )
+        assertEquals("Today · Unnamed job", filterSummary("Today", null, listOf(""), emptyList()))
     }
 
     @Suppress("SameParameterValue")

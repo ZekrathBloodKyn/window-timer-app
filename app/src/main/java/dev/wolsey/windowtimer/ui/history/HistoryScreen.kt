@@ -1,6 +1,7 @@
 package dev.wolsey.windowtimer.ui.history
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,6 +98,8 @@ fun HistoryScreen(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var addingVisit by remember { mutableStateOf(false) }
+    var filtersOpen by remember { mutableStateOf(HistoryPanels.filtersOpen(context)) }
+    var summaryOpen by remember { mutableStateOf(HistoryPanels.summaryOpen(context)) }
 
     BackHandler(onBack = onBack)
 
@@ -181,70 +184,101 @@ fun HistoryScreen(onBack: () -> Unit) {
         if (entries.isEmpty()) {
             Text("Nothing yet. Finish a timer or mark an arrival to record something.")
         } else {
-            JobFilter(
-                names = names,
-                selected = activeJobs,
-                onChange = {
-                    @Suppress("AssignedValueIsNeverRead")
-                    jobFilter = it.toTypedArray()
-                }
-            )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterDropdown(
-                    label = "Time frame",
-                    selectedLabel = preset.label,
-                    options = TimeFramePreset.entries.map { it to it.label },
-                    onSelect = {
-                        @Suppress("AssignedValueIsNeverRead")
-                        presetName = it.name
-                    },
-                    modifier = Modifier.weight(1f)
+            val rangeFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
+            CollapsibleHeader(
+                title = "Filters",
+                expanded = filtersOpen,
+                onToggle = {
+                    filtersOpen = !filtersOpen
+                    HistoryPanels.setFiltersOpen(context, filtersOpen)
+                },
+                // Closed, it says what the filters are set to, so hidden filters aren't a surprise.
+                detail = if (filtersOpen) null else filterSummary(
+                    timeFrame = if (preset == TimeFramePreset.CUSTOM) {
+                        "${rangeFormat.format(Date(customFrom))} – ${rangeFormat.format(Date(customTo))}"
+                    } else preset.label,
+                    personName = activePerson?.name,
+                    jobs = activeJobs,
+                    typeNames = activeTypes.map { it.second }
                 )
-                if (people.size > 1) {
-                    FilterDropdown(
-                        label = "Person",
-                        selectedLabel = activePerson?.name ?: "Everyone",
-                        options = listOf(-1L to "Everyone") + people.map { it.id to it.name },
-                        onSelect = {
+            )
+            AnimatedVisibility(visible = filtersOpen) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    JobFilter(
+                        names = names,
+                        selected = activeJobs,
+                        onChange = {
                             @Suppress("AssignedValueIsNeverRead")
-                            personId = it
-                        },
-                        modifier = Modifier.weight(1f)
+                            jobFilter = it.toTypedArray()
+                        }
                     )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterDropdown(
+                            label = "Time frame",
+                            selectedLabel = preset.label,
+                            options = TimeFramePreset.entries.map { it to it.label },
+                            onSelect = {
+                                @Suppress("AssignedValueIsNeverRead")
+                                presetName = it.name
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (people.size > 1) {
+                            FilterDropdown(
+                                label = "Person",
+                                selectedLabel = activePerson?.name ?: "Everyone",
+                                options = listOf(-1L to "Everyone") + people.map { it.id to it.name },
+                                onSelect = {
+                                    @Suppress("AssignedValueIsNeverRead")
+                                    personId = it
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Only worth offering once more than one type has been recorded.
+                    if (typeOptions.size > 1) {
+                        TypeFilter(
+                            options = typeOptions,
+                            selected = activeTypes,
+                            onChange = {
+                                @Suppress("AssignedValueIsNeverRead")
+                                typeIds = it.toLongArray()
+                            }
+                        )
+                    }
+
+                    if (preset == TimeFramePreset.CUSTOM) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { pickingFrom = true },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("From ${rangeFormat.format(Date(customFrom))}") }
+                            OutlinedButton(
+                                onClick = { pickingTo = true },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("To ${rangeFormat.format(Date(customTo))}") }
+                        }
+                    }
                 }
             }
 
-            // Only worth offering once more than one type has been recorded.
-            if (typeOptions.size > 1) {
-                TypeFilter(
-                    options = typeOptions,
-                    selected = activeTypes,
-                    onChange = {
-                        @Suppress("AssignedValueIsNeverRead")
-                        typeIds = it.toLongArray()
+            if (summary != null) {
+                SummaryCard(
+                    summary = summary,
+                    personName = activePerson?.name,
+                    expanded = summaryOpen,
+                    onToggle = {
+                        summaryOpen = !summaryOpen
+                        HistoryPanels.setSummaryOpen(context, summaryOpen)
                     }
                 )
             }
-
-            if (preset == TimeFramePreset.CUSTOM) {
-                val rangeFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { pickingFrom = true },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("From ${rangeFormat.format(Date(customFrom))}") }
-                    OutlinedButton(
-                        onClick = { pickingTo = true },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("To ${rangeFormat.format(Date(customTo))}") }
-                }
-            }
-
-            if (summary != null) SummaryCard(summary, activePerson?.name)
             if (shown.isEmpty()) Text("Nothing matches these filters.")
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -566,7 +600,12 @@ private fun <T> FilterDropdown(
 }
 
 @Composable
-private fun SummaryCard(summary: RunSummary, personName: String?) {
+private fun SummaryCard(
+    summary: RunSummary,
+    personName: String?,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
     val diff = summary.avgDiffMs
     val diffText = (if (diff >= 0) "+" else "−") + formatClock(abs(diff))
 
@@ -576,10 +615,15 @@ private fun SummaryCard(summary: RunSummary, personName: String?) {
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val runs = "${summary.count} run${if (summary.count == 1) "" else "s"}"
-            Text(
-                if (personName == null) "Summary · $runs" else "$personName · $runs",
-                style = MaterialTheme.typography.titleMedium
+            // Closed, only this line shows.
+            CollapsibleHeader(
+                title = if (personName == null) "Summary · $runs" else "$personName · $runs",
+                expanded = expanded,
+                onToggle = onToggle,
+                label = "summary",
+                titleStyle = MaterialTheme.typography.titleMedium
             )
+            if (!expanded) return@Column
             if (summary.fullRunCount > 0) {
                 val note =
                     if (summary.fullRunCount == summary.count) ""
