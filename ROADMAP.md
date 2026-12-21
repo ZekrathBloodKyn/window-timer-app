@@ -142,7 +142,20 @@ unit-tested.
   `FilterDropdown`) into their own files. Do the same for the Timer screen's sections.
   The behavior stays the same.
 - Bigger step, later: a ViewModel per screen holding the state and the database calls.
-  That also fixes #7.
+  (#7 was fixed separately, in the data layer: saves finish even when a ViewModel's
+  scope ends, so ViewModels only need `viewModelScope` for screen work.)
+
+**ViewModel step:**
+- [x] Timer (commit addcbfc, 2026-12-21): `TimerViewModel`, scoped to the activity, so it
+  replaced the Timer inputs held in `MainActivity`; a `SavedStateHandle` keeps them if
+  Android kills the app. The state is one `TimerUiState`, built by the pure
+  `timerUiState()` (unit-tested in `TimerStateTest`). Checked on the emulator: inputs
+  survive other screens, rotation and process death; start, pause, resume, finish, cancel,
+  the interrupted-run prompt, saving and picking a job, and Settings changes to the alerts.
+- [ ] History, Jobs, Route and Settings. MainActivity switches screens with a plain
+  `when`, so a ViewModel from `viewModel()` would live as long as the activity. That's
+  right for the Timer, but these screens start fresh each time today, so either key
+  their ViewModels to each visit or move to Navigation Compose first.
 
 ### 5. Split the unit tests by area
 - [x] Done (commit: see "Split the unit tests by area" in git log): `EstimateTest`, `BreakdownTest`, `CrewTest`, `StatsTest`, `HistoryTest` and `RoutingTest`, with shared fixtures in the `TestData` object. The same 64 tests run and pass.
