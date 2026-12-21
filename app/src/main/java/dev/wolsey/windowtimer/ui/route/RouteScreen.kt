@@ -21,12 +21,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +92,7 @@ fun RouteScreen(onBack: () -> Unit) {
     val places by remember { GeoStore.places(context) }.collectAsState(initial = emptyList())
     var fixing by remember { mutableStateOf<String?>(null) }   // address being checked
     var refresh by remember { mutableIntStateOf(0) }           // bump to plan the route again
+    var search by rememberSaveable { mutableStateOf("") }      // narrows the "Add a job" list
 
     BackHandler(onBack = onBack)
 
@@ -342,13 +345,37 @@ fun RouteScreen(onBack: () -> Unit) {
 
         Text("Add a job", style = MaterialTheme.typography.titleMedium)
 
+        // Matches the name or the address, ignoring case.
+        val query = search.trim()
+        val shownAvailable = if (query.isEmpty()) available else available.filter {
+            it.name.contains(query, ignoreCase = true) || it.address.contains(query, ignoreCase = true)
+        }
+
         if (available.isEmpty()) {
             Text(
                 if (jobs.isEmpty()) "No saved jobs yet."
                 else "Every job with an address is already on the route."
             )
         } else {
-            available.forEach { job ->
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it.take(40) },
+                placeholder = { Text("Search jobs") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = if (search.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (shownAvailable.isEmpty()) {
+                Text("No jobs match \"$query\".")
+            }
+            shownAvailable.forEach { job ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
