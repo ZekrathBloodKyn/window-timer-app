@@ -173,6 +173,8 @@ Done the data-layer way from Android's coroutine best practices: the 25 store fu
 that write run in an app-wide scope on `WindowTimerApp`, through `outlivingCaller`, and the
 caller waits for them. A closed screen only stops the waiting. Screens didn't change, and
 reads still stop with their screen. New writes in a store should use `outlivingCaller` too.
+A save that ends in a toast uses `saveThenToast` (in `ui/SaveThenToast.kt`), which runs both
+in the app-wide scope, so the toast still shows after the screen closes.
 
 **Problem:** History and the dialogs save through `rememberCoroutineScope()`, for
 example `scope.launch { RunStore.update(...) }`. Leaving the screen just as a save

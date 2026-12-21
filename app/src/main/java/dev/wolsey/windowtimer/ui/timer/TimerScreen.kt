@@ -60,6 +60,7 @@ import dev.wolsey.windowtimer.timer.totalMillis
 import dev.wolsey.windowtimer.timer.windowsAtMarks
 import dev.wolsey.windowtimer.ui.jobs.JobNotesSection
 import dev.wolsey.windowtimer.ui.jobs.ReminderPopup
+import dev.wolsey.windowtimer.ui.saveThenToast
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -293,18 +294,15 @@ fun TimerScreen(
             timeFormat = visitTimeFormat,
             canArrive = jobName.isNotBlank(),
             onArrive = {
-                scope.launch {
-                    // Only people who still exist; the crew can hold someone just deleted.
-                    VisitStore.markArrival(
-                        context, jobName, crewIds.filter { id -> people.any { it.id == id } }
-                    )
-                    Toast.makeText(context, "Arrival marked", Toast.LENGTH_SHORT).show()
+                // Only people who still exist; the crew can hold someone just deleted.
+                val present = crewIds.filter { id -> people.any { it.id == id } }
+                context.saveThenToast("Arrival marked") {
+                    VisitStore.markArrival(context, jobName, present)
                 }
             },
             onDepart = { visit ->
-                scope.launch {
+                context.saveThenToast("Departure marked") {
                     VisitStore.markDeparture(context, visit)
-                    Toast.makeText(context, "Departure marked", Toast.LENGTH_SHORT).show()
                 }
             }
         )
@@ -370,7 +368,7 @@ fun TimerScreen(
             canSave = !running && jobName.isNotBlank(),
             onSave = {
                 val name = jobName.trim()
-                scope.launch {
+                context.saveThenToast("Saved \"$name\"") {
                     JobStore.save(
                         context,
                         Job(
@@ -383,7 +381,6 @@ fun TimerScreen(
                             kind = if (saveAsConstruction) JobKind.CONSTRUCTION else JobKind.STANDARD
                         )
                     )
-                    Toast.makeText(context, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
                 }
             }
         )
