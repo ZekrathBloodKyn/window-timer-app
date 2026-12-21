@@ -47,9 +47,9 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
- * The Timer screen's state and what its buttons do. Scoped to the activity, so what's
- * been entered stays while other screens are open; [SavedStateHandle] keeps it if Android
- * kills the app in the background.
+ * The Timer screen's state and what its buttons do. It belongs to the Timer's back stack
+ * entry, which stays at the bottom while other screens are open, so what's been entered
+ * stays too; [SavedStateHandle] keeps it if Android kills the app in the background.
  *
  * Saves go through the stores, which finish them even if the app moves on (see
  * outlivingCaller). This class's own coroutines are for the screen and stop with it.

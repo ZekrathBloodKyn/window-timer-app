@@ -2,7 +2,6 @@
 
 package dev.wolsey.windowtimer.ui.jobs
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -71,7 +70,6 @@ fun JobsScreen(onBack: () -> Unit) {
     var deleting by remember { mutableStateOf<Job?>(null) }
     var converting by remember { mutableStateOf<Job?>(null) }
 
-    BackHandler(onBack = onBack)
 
     Column(
         modifier = Modifier

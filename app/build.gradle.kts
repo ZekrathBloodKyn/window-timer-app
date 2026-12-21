@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
 
@@ -58,6 +59,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.ui.graphics)
@@ -66,9 +68,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
-    // Lifecycle brings in 1.7.3, and the upgrade test runs on the app's copy; Room's test
-    // library needs 1.8 or it fails with AbstractMethodError. Drop this once Lifecycle
-    // brings in 1.8 itself.
+    // The screens' navigation routes are @Serializable. The version is set here, not left to
+    // Lifecycle and Navigation (which bring in 1.7.3), because the upgrade test runs on the
+    // app's copy and Room's test library needs 1.8 or it fails with AbstractMethodError.
     implementation(libs.kotlinx.serialization.core)
     testImplementation(libs.junit)
     testImplementation(libs.json)

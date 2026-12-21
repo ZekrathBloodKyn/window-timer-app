@@ -1,6 +1,5 @@
 package dev.wolsey.windowtimer.ui.history
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +78,6 @@ fun HistoryScreen(onBack: () -> Unit) {
     var filtersOpen by remember { mutableStateOf(HistoryPanels.filtersOpen(context)) }
     var summaryOpen by remember { mutableStateOf(HistoryPanels.summaryOpen(context)) }
 
-    BackHandler(onBack = onBack)
 
     val entries = remember(runs, visits) { buildEntries(runs, visits) }
     val names = entryJobNames(entries)

@@ -1,6 +1,5 @@
 package dev.wolsey.windowtimer.ui.settings
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -34,7 +33,6 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     // System back gesture/button returns to the timer.
-    BackHandler(onBack = onBack)
 
     Column(
         modifier = Modifier

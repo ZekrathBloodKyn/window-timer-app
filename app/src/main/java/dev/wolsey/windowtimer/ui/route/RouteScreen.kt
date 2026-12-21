@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -94,7 +93,6 @@ fun RouteScreen(onBack: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }           // bump to plan the route again
     var search by rememberSaveable { mutableStateOf("") }      // narrows the "Add a job" list
 
-    BackHandler(onBack = onBack)
 
     // Positions in `route` of the stops that still exist. A renamed or deleted job leaves a
     // stale name behind, so button actions must use the route position, not the list position.
