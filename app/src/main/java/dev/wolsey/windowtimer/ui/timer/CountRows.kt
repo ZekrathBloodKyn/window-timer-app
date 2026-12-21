@@ -109,8 +109,21 @@ fun TypeCountRows(
         }
 
         val available = types.filter { t -> rows.none { it.typeId == t.id } }
-        if (enabled && available.isNotEmpty()) {
-            Box {
+        val hasCounts = rows.any { it.interior.isNotEmpty() || it.exterior.isNotEmpty() }
+        if (enabled && (available.isNotEmpty() || hasCounts)) Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (hasCounts) {
+                // Empties every box but keeps the window types that were added.
+                OutlinedButton(
+                    onClick = { onRowsChange(rows.map { it.copy(interior = "", exterior = "") }) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Clear counts")
+                }
+            }
+            if (available.isNotEmpty()) Box(modifier = Modifier.weight(1f)) {
                 OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                     Text("Add window type")
                 }

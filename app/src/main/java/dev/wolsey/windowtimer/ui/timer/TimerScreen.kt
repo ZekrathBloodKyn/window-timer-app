@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -313,6 +314,13 @@ fun TimerScreen(
             onValueChange = { onAddressChange(it.take(120)) },
             label = { Text("Address (optional)") },
             enabled = !running,
+            trailingIcon = if (address.isNotEmpty() && !running) {
+                {
+                    IconButton(onClick = { onAddressChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear address")
+                    }
+                }
+            } else null,
             maxLines = 2,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
             modifier = Modifier.fillMaxWidth()
