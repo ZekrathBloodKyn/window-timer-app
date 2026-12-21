@@ -1,0 +1,79 @@
+package dev.wolsey.windowtimer.ui.jobs
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import dev.wolsey.windowtimer.data.db.Job
+import dev.wolsey.windowtimer.data.store.JobNoteStore
+import dev.wolsey.windowtimer.data.store.JobStore
+import dev.wolsey.windowtimer.data.store.TypeStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * The Jobs screen's list, search and edits. It belongs to the screen's visit; the search is
+ * kept over rotation and if Android kills the app.
+ */
+class JobsViewModel(
+    private val app: Application,
+    private val handle: SavedStateHandle
+) : AndroidViewModel(app) {
+
+    private val search = handle.getStateFlow(KEY_SEARCH, "")
+
+    /** The job being edited and why its last save was refused, if it was. */
+    private val edit = MutableStateFlow<Pair<Job, String?>?>(null)
+
+    val state: StateFlow<JobsUiState> =
+        combine(JobStore.jobs(app), JobNoteStore.all(app), TypeStore.types(app), search, edit) {
+                jobs, notes, types, query, editing ->
+            jobsUiState(jobs, notes, types, query, editing?.first, editing?.second)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JobsUiState())
+
+    fun setSearch(text: String) {
+        handle[KEY_SEARCH] = text.take(40)
+    }
+
+    fun startEdit(job: Job) {
+        edit.value = job to null
+    }
+
+    fun cancelEdit() {
+        edit.value = null
+    }
+
+    /** The name was changed, so a refusal about it no longer applies. */
+    fun clearEditError() {
+        edit.value = edit.value?.let { it.first to null }
+    }
+
+    /**
+     * Saves [updated] over the job being edited; renaming also moves its recorded runs, in
+     * one step. Closes the editor, or keeps it open with the reason it was refused.
+     */
+    fun saveEdit(updated: Job) {
+        val original = edit.value?.first ?: return
+        viewModelScope.launch {
+            edit.value =
+                if (JobStore.update(app, original, updated)) null
+                else original to "Another job already has that name"
+        }
+    }
+
+    fun delete(job: Job) {
+        viewModelScope.launch { JobStore.delete(app, job) }
+    }
+
+    fun convertToStandard(job: Job) {
+        viewModelScope.launch { JobStore.convertToStandard(app, job) }
+    }
+
+    private companion object {
+        const val KEY_SEARCH = "search"
+    }
+}

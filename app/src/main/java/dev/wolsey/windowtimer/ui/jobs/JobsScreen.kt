@@ -31,45 +31,38 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.JobKind
-import dev.wolsey.windowtimer.data.store.JobNoteStore
-import dev.wolsey.windowtimer.data.store.JobStore
-import dev.wolsey.windowtimer.data.store.TypeStore
+import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.ui.timer.CountRow
 import dev.wolsey.windowtimer.ui.timer.TypeCountRows
 import dev.wolsey.windowtimer.ui.timer.toCounts
 import dev.wolsey.windowtimer.ui.timer.toRows
-import kotlinx.coroutines.launch
 
+/**
+ * The saved jobs, with search, notes and edits. Its state and edits are in [JobsViewModel];
+ * this draws them, and keeps only which dialog is open.
+ */
 @Composable
-fun JobsScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    // A live view of the saved jobs; it updates by itself whenever they change.
-    val jobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
-    val notes by remember { JobNoteStore.all(context) }.collectAsState(initial = emptyList())
+fun JobsScreen(onBack: () -> Unit, viewModel: JobsViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val jobs = state.jobs
+    val search = state.search
 
     var notesFor by remember { mutableStateOf<Job?>(null) }
-    var search by rememberSaveable { mutableStateOf("") }
-    var editing by remember { mutableStateOf<Job?>(null) }
     var deleting by remember { mutableStateOf<Job?>(null) }
     var converting by remember { mutableStateOf<Job?>(null) }
-
 
     Column(
         modifier = Modifier
@@ -88,23 +81,19 @@ fun JobsScreen(onBack: () -> Unit) {
             Text("Jobs", style = MaterialTheme.typography.headlineMedium)
         }
 
-        // Matches the name or the address, ignoring case.
-        val query = search.trim()
-        val shownJobs = if (query.isEmpty()) jobs else jobs.filter {
-            it.name.contains(query, ignoreCase = true) || it.address.contains(query, ignoreCase = true)
-        }
+        val shownJobs = state.shownJobs
 
         if (jobs.isEmpty()) {
             Text("No saved jobs yet. Save one from the timer screen.")
         } else {
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it.take(40) },
+                onValueChange = viewModel::setSearch,
                 placeholder = { Text("Search jobs") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { search = "" }) {
+                        IconButton(onClick = { viewModel.setSearch("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }
@@ -113,7 +102,7 @@ fun JobsScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             if (shownJobs.isEmpty()) {
-                Text("No jobs match \"$query\".")
+                Text("No jobs match \"${search.trim()}\".")
             }
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -147,15 +136,15 @@ fun JobsScreen(onBack: () -> Unit) {
                                 if (job.isConstruction) {
                                     Text("Construction", style = MaterialTheme.typography.labelMedium)
                                 }
-                                jobs.firstOrNull { it.id == job.linkedJobId }?.let { linked ->
+                                state.linkedJob(job)?.let { linked ->
                                     Text(
                                         "Linked: ${linked.name}",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
-                                val jobNotes = notes.filter { it.jobId == job.id }
-                                val noteCount = jobNotes.count { !it.isReminder }
-                                val reminderCount = jobNotes.count { it.isReminder && !it.done }
+                                val counts = state.noteCounts[job.id] ?: NoteCounts()
+                                val noteCount = counts.notes
+                                val reminderCount = counts.reminders
                                 TextButton(onClick = { notesFor = job }) {
                                     Text(
                                         when {
@@ -171,7 +160,7 @@ fun JobsScreen(onBack: () -> Unit) {
                                     }
                                 }
                             }
-                            IconButton(onClick = { editing = job }) {
+                            IconButton(onClick = { viewModel.startEdit(job) }) {
                                 Icon(Icons.Default.Edit, contentDescription = "Edit ${job.name}")
                             }
                             IconButton(onClick = { deleting = job }) {
@@ -184,21 +173,15 @@ fun JobsScreen(onBack: () -> Unit) {
         }
     }
 
-    @Suppress("AssignedValueIsNeverRead")
-    editing?.let { job ->
+    state.editing?.let { job ->
         EditJobDialog(
             job = job,
             allJobs = jobs,
-            onSave = { updated ->
-                // Renaming also moves the job's recorded runs, all in one step.
-                if (JobStore.update(context, job, updated)) {
-                    editing = null
-                    null
-                } else {
-                    "Another job already has that name"
-                }
-            },
-            onDismiss = { editing = null }
+            types = state.types,
+            error = state.editError,
+            onNameChange = viewModel::clearEditError,
+            onSave = viewModel::saveEdit,
+            onDismiss = viewModel::cancelEdit
         )
     }
 
@@ -214,7 +197,7 @@ fun JobsScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null
-                    scope.launch { JobStore.delete(context, job) }
+                    viewModel.delete(job)
                 }) { Text("Delete") }
             },
             dismissButton = {
@@ -237,7 +220,7 @@ fun JobsScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     converting = null
-                    scope.launch { JobStore.convertToStandard(context, job) }
+                    viewModel.convertToStandard(job)
                 }) { Text("Convert") }
             },
             dismissButton = {
@@ -248,28 +231,25 @@ fun JobsScreen(onBack: () -> Unit) {
 }
 
 /**
- * Edits one job. onSave returns an error message to show, or null when the
- * save worked (the caller then closes the dialog).
+ * Edits one job. [error] is why the last save was refused, shown under the name until
+ * the name changes; a save that works closes the dialog.
  */
 @Composable
 private fun EditJobDialog(
     job: Job,
     allJobs: List<Job>,
-    onSave: suspend (Job) -> String?,
+    types: List<WindowType>,
+    error: String?,
+    onNameChange: () -> Unit,
+    onSave: (Job) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
     var name by remember { mutableStateOf(job.name) }
     var address by remember { mutableStateOf(job.address) }
     var kind by remember { mutableStateOf(job.kind) }
     var linkedId by remember { mutableStateOf(job.linkedJobId) }
     var pickingLink by remember { mutableStateOf(false) }
     val linked = allJobs.firstOrNull { it.id == linkedId }
-    var error by remember { mutableStateOf<String?>(null) }
-
-    val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
     val standard = types.firstOrNull { it.isStandard }
 
     // Filled in once the Standard type has loaded, so jobs saved before window
@@ -291,7 +271,7 @@ private fun EditJobDialog(
             ) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it.take(40); error = null },
+                    onValueChange = { name = it.take(40); onNameChange() },
                     label = { Text("Job name") },
                     isError = error != null,
                     supportingText = { error?.let { Text(it) } },
@@ -349,19 +329,17 @@ private fun EditJobDialog(
                 enabled = name.isNotBlank() && rows != null,
                 onClick = {
                     val counts = rows?.toCounts() ?: return@TextButton
-                    scope.launch {
-                        error = onSave(
-                            job.copy(
-                                name = name.trim(),
-                                address = address.trim(),
-                                interior = Breakdown.totalInterior(counts),
-                                exterior = Breakdown.totalExterior(counts),
-                                breakdown = Breakdown.encode(counts),
-                                kind = kind,
-                                linkedJobId = linkedId
-                            )
+                    onSave(
+                        job.copy(
+                            name = name.trim(),
+                            address = address.trim(),
+                            interior = Breakdown.totalInterior(counts),
+                            exterior = Breakdown.totalExterior(counts),
+                            breakdown = Breakdown.encode(counts),
+                            kind = kind,
+                            linkedJobId = linkedId
                         )
-                    }
+                    )
                 }
             ) { Text("Save") }
         },
