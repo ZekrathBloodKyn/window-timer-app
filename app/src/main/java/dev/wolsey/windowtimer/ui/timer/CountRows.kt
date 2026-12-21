@@ -20,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,14 +36,6 @@ data class CountRow(
     val name: String,
     val interior: String = "",
     val exterior: String = ""
-)
-
-/** Lets the rows survive rotation and process death. */
-val CountRowsSaver: Saver<List<CountRow>, Any> = listSaver<List<CountRow>, List<Any>>(
-    save = { rows -> rows.map { listOf(it.typeId, it.name, it.interior, it.exterior) } },
-    restore = { saved ->
-        saved.map { CountRow(it[0] as Long, it[1] as String, it[2] as String, it[3] as String) }
-    }
 )
 
 fun List<CountRow>.toCounts(): List<TypeCount> = map {

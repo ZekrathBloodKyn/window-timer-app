@@ -1,0 +1,417 @@
+package dev.wolsey.windowtimer.ui.timer
+
+import android.app.Application
+import android.content.Intent
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import dev.wolsey.windowtimer.alerts.Alerts
+import dev.wolsey.windowtimer.data.Breakdown
+import dev.wolsey.windowtimer.data.Crew
+import dev.wolsey.windowtimer.data.CrewMember
+import dev.wolsey.windowtimer.data.TypeCount
+import dev.wolsey.windowtimer.data.db.Job
+import dev.wolsey.windowtimer.data.db.JobKind
+import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.store.JobNoteStore
+import dev.wolsey.windowtimer.data.store.JobStore
+import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.store.TypeStore
+import dev.wolsey.windowtimer.data.store.VisitStore
+import dev.wolsey.windowtimer.timer.ActiveRun
+import dev.wolsey.windowtimer.timer.Availability
+import dev.wolsey.windowtimer.timer.AvailabilityCodec
+import dev.wolsey.windowtimer.timer.IntervalSettings
+import dev.wolsey.windowtimer.timer.TimerService
+import dev.wolsey.windowtimer.timer.formatClock
+import dev.wolsey.windowtimer.timer.interiorMillis
+import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.ui.saveThenToast
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+
+/**
+ * The Timer screen's state and what its buttons do. Scoped to the activity, so what's
+ * been entered stays while other screens are open; [SavedStateHandle] keeps it if Android
+ * kills the app in the background.
+ *
+ * Saves go through the stores, which finish them even if the app moves on (see
+ * outlivingCaller). This class's own coroutines are for the screen and stop with it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TimerViewModel(
+    private val app: Application,
+    private val handle: SavedStateHandle
+) : AndroidViewModel(app) {
+
+    private val inputs = MutableStateFlow(restoreInputs())
+
+    /** Read from the service while the screen is watching, a few times a second. */
+    private val service = MutableStateFlow(ServiceState.now())
+
+    private val types = TypeStore.types(app)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val people = PersonStore.people(app)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val jobs = JobStore.jobs(app)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
+    private val openVisit = inputs.map { it.run.jobName }.distinctUntilChanged()
+        .flatMapLatest { VisitStore.openVisit(app, it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), null)
+
+    /** The time now, refreshed twice a minute, for turning picked clock times into offsets. */
+    private val clock = flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            delay(30_000)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), System.currentTimeMillis())
+
+    /** Read again each time the screen opens, so changes made in Settings apply. */
+    private val plan = MutableStateFlow(IntervalSettings.load(app))
+    private val interrupted = MutableStateFlow<InterruptedRun?>(null)
+    private val reminders = MutableStateFlow<JobReminders?>(null)
+
+    /** The state built from every source's latest value. */
+    private fun current(): TimerUiState = timerUiState(
+        inputs = inputs.value,
+        service = service.value,
+        data = TimerData(types.value, people.value, jobs.value, openVisit.value),
+        clockNow = clock.value,
+        plan = plan.value,
+        interrupted = interrupted.value,
+        reminders = reminders.value
+    )
+
+    /** Every source is a StateFlow, so any change rebuilds the state from their latest values. */
+    val state: StateFlow<TimerUiState> =
+        combine(
+            listOf<Flow<Any?>>(
+                inputs, service, types, people, jobs, openVisit, clock, plan, interrupted, reminders
+            )
+        ) { current() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), current())
+
+    init {
+        // Poll the service only while the screen's state is being watched.
+        viewModelScope.launch {
+            service.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
+                while (watched) {
+                    service.value = ServiceState.now()
+                    delay(250)
+                }
+            }
+        }
+        // The Standard row is always there to start with.
+        viewModelScope.launch {
+            types.collect { list ->
+                val standard = list.firstOrNull { it.isStandard }
+                if (standard != null && inputs.value.run.rows.isEmpty()) {
+                    updateRun { it.copy(rows = listOf(CountRow(standard.id, standard.name))) }
+                }
+            }
+        }
+        // Start with the crew from the last run, or just "Me" the first time.
+        viewModelScope.launch {
+            people.collect { list ->
+                if (list.isNotEmpty() && list.none { it.id in inputs.value.run.crewIds }) {
+                    val last = PersonStore.lastCrewIds(app).filter { id -> list.any { it.id == id } }
+                    updateRun {
+                        it.copy(crewIds = last.ifEmpty { listOfNotNull(list.firstOrNull { p -> p.isOwner }?.id) })
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Screen events -----------------------------------------------------------------
+
+    /** The screen has opened: re-read the alert settings and look for an interrupted run. */
+    fun onScreenShown() {
+        plan.value = IntervalSettings.load(app)
+        interrupted.value = if (TimerService.running) null
+        else ActiveRun.loadService(app)?.let { InterruptedRun(it, ActiveRun.elapsedNow(app, it)) }
+    }
+
+    /**
+     * The service started or stopped a run, or the screen opened during one. While one is
+     * going, keep what was entered for it saved, and re-estimate from who's here now.
+     */
+    fun onRunningChanged(running: Boolean) {
+        if (!running) return
+        interrupted.value = null
+        RunInputs.save(app, inputs.value.run)
+        retimeFromAvailability()
+    }
+
+    // ---- What's entered ----------------------------------------------------------------
+
+    fun setJobName(name: String) = updateRun { it.copy(jobName = name) }
+
+    fun setAddress(address: String) = updateRun { it.copy(address = address) }
+
+    fun setStopwatchMode(on: Boolean) = update { it.copy(stopwatchMode = on) }
+
+    fun setSaveAsConstruction(on: Boolean) = update { it.copy(saveAsConstruction = on) }
+
+    /** Rows changed on the screen; the checklist starts over. */
+    fun setRows(rows: List<CountRow>) {
+        updateRun { it.copy(rows = rows) }
+        resetChecks()
+    }
+
+    /** The full-screen counter set one row's count. */
+    fun setCount(typeId: Long, kind: WindowKind, count: Int) {
+        setRows(inputs.value.run.rows.map {
+            when {
+                it.typeId != typeId -> it
+                kind == WindowKind.INTERIOR -> it.copy(interior = count.toString())
+                else -> it.copy(exterior = count.toString())
+            }
+        })
+    }
+
+    /** Fills in a saved job, and shows any reminders waiting for it. */
+    fun pickJob(job: Job) {
+        val standard = types.value.firstOrNull { it.isStandard }
+        updateRun {
+            it.copy(
+                jobName = job.name,
+                address = job.address,
+                rows = Breakdown.resolve(job.breakdown, job.interior, job.exterior, standard)
+                    .toRows()
+                    .ifEmpty { listOfNotNull(standard?.let { s -> CountRow(s.id, s.name) }) }
+            )
+        }
+        resetChecks()
+        viewModelScope.launch {
+            val waiting = JobNoteStore.pendingReminders(app, job.id)
+            if (waiting.isNotEmpty()) reminders.value = JobReminders(job.name, waiting)
+        }
+    }
+
+    /**
+     * A crew picked on the chips is who's at the job's open visit, until a run is saved to
+     * it; the crew loaded when the screen opens isn't, so it can't overwrite a visit.
+     * [fromCrewChips] starts the checklist over, as picking people changes the estimate.
+     */
+    fun setCrew(ids: List<Long>, fromCrewChips: Boolean) {
+        updateRun { it.copy(crewIds = ids) }
+        openVisit.value?.let { visit ->
+            val known = ids.filter { id -> people.value.any { it.id == id } }
+            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
+        }
+        if (fromCrewChips) resetChecks()
+    }
+
+    /** New arrival and leaving times; while running, the estimate follows them. */
+    fun setAvailability(map: Map<Long, Availability>) {
+        updateRun { it.copy(availability = AvailabilityCodec.encode(map)) }
+        retimeFromAvailability()
+    }
+
+    fun setUnknown(id: Long, on: Boolean) {
+        val ids = current().unknownIds
+        updateRun { it.copy(unknownIds = (if (on) ids + id else ids - id).joinToString(",")) }
+    }
+
+    // ---- Saves -------------------------------------------------------------------------
+
+    fun markArrival() {
+        val run = inputs.value.run
+        // Only people who still exist; the crew can hold someone just deleted.
+        val present = run.crewIds.filter { id -> people.value.any { it.id == id } }
+        app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present) }
+    }
+
+    fun markDeparture(visit: Visit) {
+        app.saveThenToast("Departure marked") { VisitStore.markDeparture(app, visit) }
+    }
+
+    fun saveJob() {
+        val s = current()
+        val name = s.inputs.run.jobName.trim()
+        val job = Job(
+            name = name,
+            interior = s.interiorCount,
+            exterior = s.exteriorCount,
+            savedAt = System.currentTimeMillis(),
+            address = s.inputs.run.address.trim(),
+            breakdown = Breakdown.encode(s.counts),
+            kind = if (s.inputs.saveAsConstruction) JobKind.CONSTRUCTION else JobKind.STANDARD
+        )
+        app.saveThenToast("Saved \"$name\"") { JobStore.save(app, job) }
+    }
+
+    fun remindersDone() {
+        val waiting = reminders.value ?: return
+        reminders.value = null
+        viewModelScope.launch { JobNoteStore.markDone(app, waiting.notes) }
+    }
+
+    fun remindersLater() {
+        reminders.value = null
+    }
+
+    // ---- The run -----------------------------------------------------------------------
+
+    fun start() {
+        val s = current()
+        PersonStore.saveLastCrew(app, s.crew.map { it.id })
+
+        // Fix picked clock times against the real start time.
+        val startNow = System.currentTimeMillis()
+        val frozen = s.presence.mapValues { it.value.resolve(startNow) }
+        updateRun { it.copy(availability = AvailabilityCodec.encode(frozen)) }
+
+        ContextCompat.startForegroundService(
+            app,
+            serviceIntent(TimerService.ACTION_START)
+                .putExtra(TimerService.EXTRA_TOTAL_MS, totalMillis(s.counts, s.data.types, s.crew, frozen))
+                .putExtra(TimerService.EXTRA_INTERIOR_MS, interiorMillis(s.counts, s.data.types, s.crew, frozen))
+                .putExtra(TimerService.EXTRA_JOB_NAME, s.inputs.run.jobName.trim())
+                .putExtra(TimerService.EXTRA_INTERIOR, s.interiorCount)
+                .putExtra(TimerService.EXTRA_EXTERIOR, s.exteriorCount)
+                .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(s.counts))
+                .putExtra(TimerService.EXTRA_STOPWATCH, s.isStopwatch)
+        )
+    }
+
+    fun togglePause() {
+        val paused = service.value.paused
+        app.startService(
+            serviceIntent(if (paused) TimerService.ACTION_RESUME else TimerService.ACTION_PAUSE)
+        )
+        service.update { it.copy(paused = !paused) }   // the next poll confirms it
+    }
+
+    fun discardRun() {
+        app.startService(serviceIntent(TimerService.ACTION_CANCEL))
+        Alerts.stop()
+        clearRunTimes()
+        toast("Run discarded")
+    }
+
+    /** Records the run: [done] windows by [members], timed at [elapsedMs] (when Finish was tapped). */
+    fun finishRun(done: List<TypeCount>, members: List<CrewMember>, elapsedMs: Long) {
+        toast("Recorded ${formatClock(elapsedMs)}")
+        app.startService(
+            serviceIntent(TimerService.ACTION_FINISH)
+                .putExtra(TimerService.EXTRA_ACTUAL_MS, elapsedMs)
+                .putExtra(TimerService.EXTRA_DONE_INTERIOR, Breakdown.totalInterior(done))
+                .putExtra(TimerService.EXTRA_DONE_EXTERIOR, Breakdown.totalExterior(done))
+                .putExtra(TimerService.EXTRA_DONE_BREAKDOWN, Breakdown.encode(done))
+                .putExtra(TimerService.EXTRA_DONE_CREW, Crew.encode(members))
+        )
+        Alerts.stop()
+        clearRunTimes()
+    }
+
+    /**
+     * Planned windows edited mid-run. The service re-times from them and keeps them as the
+     * run's planned counts; a stopwatch just records them.
+     */
+    fun savePlannedRows(rows: List<CountRow>) {
+        updateRun { it.copy(rows = rows) }
+        val s = current()
+        app.startService(
+            serviceIntent(TimerService.ACTION_RETIME)
+                .putExtra(TimerService.EXTRA_TOTAL_MS, totalMillis(s.counts, s.data.types, s.crew, s.offsets))
+                .putExtra(TimerService.EXTRA_INTERIOR_MS, interiorMillis(s.counts, s.data.types, s.crew, s.offsets))
+                .putExtra(TimerService.EXTRA_INTERIOR, s.interiorCount)
+                .putExtra(TimerService.EXTRA_EXTERIOR, s.exteriorCount)
+                .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(s.counts))
+        )
+        toast("Planned windows updated")
+    }
+
+    fun resumeInterrupted() {
+        interrupted.value = null
+        ContextCompat.startForegroundService(app, serviceIntent(TimerService.ACTION_RESTORE))
+    }
+
+    fun discardInterrupted() {
+        interrupted.value = null
+        ActiveRun.clear(app)
+        clearRunTimes()
+        toast("Run discarded")
+    }
+
+    // ---- Helpers -----------------------------------------------------------------------
+
+    /** While running, re-estimate when someone arrives, leaves, or is marked as joining later. */
+    private fun retimeFromAvailability() {
+        val s = current()
+        if (!s.running || s.isStopwatch) return
+        val total = totalMillis(s.counts, s.data.types, s.crew, s.offsets)
+        if (total <= 0) return
+        app.startService(
+            serviceIntent(TimerService.ACTION_RETIME)
+                .putExtra(TimerService.EXTRA_TOTAL_MS, total)
+                .putExtra(TimerService.EXTRA_INTERIOR_MS, interiorMillis(s.counts, s.data.types, s.crew, s.offsets))
+        )
+    }
+
+    /** The run is over: its crew times and "times unknown" switches start over. */
+    private fun clearRunTimes() = updateRun { it.copy(availability = "", unknownIds = "") }
+
+    /** The checklist starts over. Ignored by the service while a run is in progress. */
+    private fun resetChecks() {
+        TimerService.resetFired()
+        service.update { it.copy(fired = 0) }
+    }
+
+    private fun updateRun(change: (RunInputs) -> RunInputs) = update { it.copy(run = change(it.run)) }
+
+    /** Changes what's entered and saves it: for Android, and with the run while one is going. */
+    private fun update(change: (TimerInputs) -> TimerInputs) {
+        val new = inputs.updateAndGet(change)
+        handle[KEY_RUN] = new.run.encode()
+        handle[KEY_STOPWATCH] = new.stopwatchMode
+        handle[KEY_CONSTRUCTION] = new.saveAsConstruction
+        if (TimerService.running) RunInputs.save(app, new.run)
+    }
+
+    /**
+     * After Android killed the app, what was entered comes back from [handle]. On a fresh
+     * start while a run is saved (after Android killed the app, or after leaving with Back
+     * mid-run), it comes back from the saved run. Otherwise the screen starts empty.
+     */
+    private fun restoreInputs(): TimerInputs {
+        val run = RunInputs.decode(handle.get<String>(KEY_RUN)) ?: RunInputs.load(app)
+        return TimerInputs(
+            run = run ?: TimerInputs().run,
+            stopwatchMode = handle[KEY_STOPWATCH] ?: false,
+            saveAsConstruction = handle[KEY_CONSTRUCTION] ?: false
+        )
+    }
+
+    private fun serviceIntent(action: String) =
+        Intent(app, TimerService::class.java).setAction(action)
+
+    private fun toast(message: String) = Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        const val KEY_RUN = "run"
+        const val KEY_STOPWATCH = "stopwatch"
+        const val KEY_CONSTRUCTION = "construction"
+        /** How long state keeps updating after the screen stops watching, e.g. over a rotation. */
+        const val STOP_AFTER_MS = 5_000L
+    }
+}

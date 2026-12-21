@@ -15,7 +15,6 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,8 +26,6 @@ import dev.wolsey.windowtimer.ui.history.HistoryScreen
 import dev.wolsey.windowtimer.ui.jobs.JobsScreen
 import dev.wolsey.windowtimer.ui.route.RouteScreen
 import dev.wolsey.windowtimer.ui.settings.SettingsScreen
-import dev.wolsey.windowtimer.ui.timer.CountRowsSaver
-import dev.wolsey.windowtimer.ui.timer.RunInputs
 import dev.wolsey.windowtimer.ui.timer.TimerScreen
 import kotlinx.coroutines.launch
 
@@ -43,10 +40,6 @@ class MainActivity : ComponentActivity() {
             TypeStore.ensureStandard(applicationContext)
             PersonStore.ensureOwner(applicationContext)
         }
-        // A fresh start while a run is saved (after Android killed the app, or after leaving
-        // with Back mid-run) gets back what was entered for it. Otherwise the saved state
-        // below already has it.
-        val saved = if (savedInstanceState == null) RunInputs.load(applicationContext) else null
         setContent {
             val dark = isSystemInDarkTheme()
             val colors = when {
@@ -58,38 +51,18 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     var screen by rememberSaveable { mutableStateOf(Screen.TIMER) }
-                    var jobName by rememberSaveable { mutableStateOf(saved?.jobName.orEmpty()) }
-                    var address by rememberSaveable { mutableStateOf(saved?.address.orEmpty()) }
-                    var rows by rememberSaveable(stateSaver = CountRowsSaver) {
-                        mutableStateOf(saved?.rows.orEmpty())
-                    }
-                    var crewIds by rememberSaveable(
-                        stateSaver = listSaver(save = { it }, restore = { it })
-                    ) { mutableStateOf(saved?.crewIds.orEmpty()) }
-                    var availability by rememberSaveable {
-                        mutableStateOf(saved?.availability.orEmpty())
-                    }
-
+                    // The Timer screen's ViewModel belongs to this activity, so what's been
+                    // entered on it stays while the other screens are open.
                     when (screen) {
                         Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.TIMER })
                         Screen.HISTORY -> HistoryScreen(onBack = { screen = Screen.TIMER })
                         Screen.ROUTE -> RouteScreen(onBack = { screen = Screen.TIMER })
                         Screen.JOBS -> JobsScreen(onBack = { screen = Screen.TIMER })
                         Screen.TIMER -> TimerScreen(
-                            jobName = jobName,
-                            onJobNameChange = { jobName = it },
                             onOpenSettings = { screen = Screen.SETTINGS },
                             onOpenHistory = { screen = Screen.HISTORY },
                             onOpenRoute = { screen = Screen.ROUTE },
-                            onOpenJobs = { screen = Screen.JOBS },
-                            address = address,
-                            onAddressChange = { address = it },
-                            rows = rows,
-                            onRowsChange = { rows = it },
-                            crewIds = crewIds,
-                            onCrewChange = { crewIds = it },
-                            availability = availability,
-                            onAvailabilityChange = { availability = it },
+                            onOpenJobs = { screen = Screen.JOBS }
                         )
                     }
                 }
