@@ -1,6 +1,10 @@
 package dev.wolsey.windowtimer.ui.route
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -34,7 +38,12 @@ class RouteViewModel(
 ) : AndroidViewModel(app) {
 
     private val route = handle.getStateFlow(KEY_ROUTE, arrayListOf<String>())
-    private val search = handle.getStateFlow(KEY_SEARCH, "")
+    /**
+     * The search box. Compose state, so the field reads what's typed straight back; it's
+     * kept over rotation and if Android kills the app.
+     */
+    var search: String by mutableStateOf(handle[KEY_SEARCH] ?: "")
+        private set
     private val shopAddress = ShopSettings.load(app)
     private val autoOrder = MutableStateFlow(RoutingSettings.autoOrder(app))
     private val returnToShop = MutableStateFlow(RoutingSettings.returnToShop(app))
@@ -45,7 +54,7 @@ class RouteViewModel(
     val state: StateFlow<RouteUiState> =
         combine(
             listOf<Flow<Any?>>(
-                route, JobStore.jobs(app), GeoStore.places(app), search, autoOrder, returnToShop, plan
+                route, JobStore.jobs(app), GeoStore.places(app), snapshotFlow { search }, autoOrder, returnToShop, plan
             )
         ) { v ->
             @Suppress("UNCHECKED_CAST")
@@ -85,8 +94,9 @@ class RouteViewModel(
 
     fun clearRoute() = setRoute(emptyList())
 
-    fun setSearch(text: String) {
-        handle[KEY_SEARCH] = text.take(40)
+    fun onSearchChange(text: String) {
+        search = text.take(40)
+        handle[KEY_SEARCH] = search
     }
 
     // ---- Ordering ----------------------------------------------------------------------

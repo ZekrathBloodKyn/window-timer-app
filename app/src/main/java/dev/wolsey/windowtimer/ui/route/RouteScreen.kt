@@ -59,7 +59,7 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
     val shopAddress = state.shopAddress
     val autoOrder = state.autoOrder
     val returnToShop = state.returnToShop
-    val search = state.search
+    val search = viewModel.search
     var fixing by remember { mutableStateOf<String?>(null) }   // address being checked
 
     Column(
@@ -256,12 +256,12 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
         } else {
             OutlinedTextField(
                 value = search,
-                onValueChange = viewModel::setSearch,
+                onValueChange = viewModel::onSearchChange,
                 placeholder = { Text("Search jobs") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { viewModel.setSearch("") }) {
+                        IconButton(onClick = { viewModel.onSearchChange("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }

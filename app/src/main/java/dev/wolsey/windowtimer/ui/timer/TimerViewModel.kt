@@ -3,6 +3,10 @@ package dev.wolsey.windowtimer.ui.timer
 import android.app.Application
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -43,7 +47,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 
 /**
@@ -60,7 +63,13 @@ class TimerViewModel(
     private val handle: SavedStateHandle
 ) : AndroidViewModel(app) {
 
-    private val inputs = MutableStateFlow(restoreInputs())
+    /**
+     * What's been entered. Compose state rather than a flow, so the text fields that edit it
+     * read their changes back straight away; what's worked out from it goes through [state].
+     */
+    var inputs: TimerInputs by mutableStateOf(restoreInputs())
+        private set
+    private val inputsFlow = snapshotFlow { inputs }
 
     /** Read from the service while the screen is watching, a few times a second. */
     private val service = MutableStateFlow(ServiceState.now())
@@ -71,7 +80,7 @@ class TimerViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     private val jobs = JobStore.jobs(app)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
-    private val openVisit = inputs.map { it.run.jobName }.distinctUntilChanged()
+    private val openVisit = inputsFlow.map { it.run.jobName }.distinctUntilChanged()
         .flatMapLatest { VisitStore.openVisit(app, it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), null)
 
@@ -90,7 +99,7 @@ class TimerViewModel(
 
     /** The state built from every source's latest value. */
     private fun current(): TimerUiState = timerUiState(
-        inputs = inputs.value,
+        inputs = inputs,
         service = service.value,
         data = TimerData(types.value, people.value, jobs.value, openVisit.value),
         clockNow = clock.value,
@@ -103,7 +112,7 @@ class TimerViewModel(
     val state: StateFlow<TimerUiState> =
         combine(
             listOf<Flow<Any?>>(
-                inputs, service, types, people, jobs, openVisit, clock, plan, interrupted, reminders
+                inputsFlow, service, types, people, jobs, openVisit, clock, plan, interrupted, reminders
             )
         ) { current() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), current())
@@ -122,7 +131,7 @@ class TimerViewModel(
         viewModelScope.launch {
             types.collect { list ->
                 val standard = list.firstOrNull { it.isStandard }
-                if (standard != null && inputs.value.run.rows.isEmpty()) {
+                if (standard != null && inputs.run.rows.isEmpty()) {
                     updateRun { it.copy(rows = listOf(CountRow(standard.id, standard.name))) }
                 }
             }
@@ -130,7 +139,7 @@ class TimerViewModel(
         // Start with the crew from the last run, or just "Me" the first time.
         viewModelScope.launch {
             people.collect { list ->
-                if (list.isNotEmpty() && list.none { it.id in inputs.value.run.crewIds }) {
+                if (list.isNotEmpty() && list.none { it.id in inputs.run.crewIds }) {
                     val last = PersonStore.lastCrewIds(app).filter { id -> list.any { it.id == id } }
                     updateRun {
                         it.copy(crewIds = last.ifEmpty { listOfNotNull(list.firstOrNull { p -> p.isOwner }?.id) })
@@ -156,7 +165,7 @@ class TimerViewModel(
     fun onRunningChanged(running: Boolean) {
         if (!running) return
         interrupted.value = null
-        RunInputs.save(app, inputs.value.run)
+        RunInputs.save(app, inputs.run)
         retimeFromAvailability()
     }
 
@@ -178,7 +187,7 @@ class TimerViewModel(
 
     /** The full-screen counter set one row's count. */
     fun setCount(typeId: Long, kind: WindowKind, count: Int) {
-        setRows(inputs.value.run.rows.map {
+        setRows(inputs.run.rows.map {
             when {
                 it.typeId != typeId -> it
                 kind == WindowKind.INTERIOR -> it.copy(interior = count.toString())
@@ -234,7 +243,7 @@ class TimerViewModel(
     // ---- Saves -------------------------------------------------------------------------
 
     fun markArrival() {
-        val run = inputs.value.run
+        val run = inputs.run
         // Only people who still exist; the crew can hold someone just deleted.
         val present = run.crewIds.filter { id -> people.value.any { it.id == id } }
         app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present) }
@@ -381,7 +390,8 @@ class TimerViewModel(
 
     /** Changes what's entered and saves it: for Android, and with the run while one is going. */
     private fun update(change: (TimerInputs) -> TimerInputs) {
-        val new = inputs.updateAndGet(change)
+        val new = change(inputs)
+        inputs = new
         handle[KEY_RUN] = new.run.encode()
         handle[KEY_STOPWATCH] = new.stopwatchMode
         handle[KEY_CONSTRUCTION] = new.saveAsConstruction

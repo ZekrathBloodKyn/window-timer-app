@@ -58,7 +58,7 @@ import dev.wolsey.windowtimer.ui.timer.toRows
 fun JobsScreen(onBack: () -> Unit, viewModel: JobsViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val jobs = state.jobs
-    val search = state.search
+    val search = viewModel.search
 
     var notesFor by remember { mutableStateOf<Job?>(null) }
     var deleting by remember { mutableStateOf<Job?>(null) }
@@ -88,12 +88,12 @@ fun JobsScreen(onBack: () -> Unit, viewModel: JobsViewModel = viewModel()) {
         } else {
             OutlinedTextField(
                 value = search,
-                onValueChange = viewModel::setSearch,
+                onValueChange = viewModel::onSearchChange,
                 placeholder = { Text("Search jobs") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { viewModel.setSearch("") }) {
+                        IconButton(onClick = { viewModel.onSearchChange("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }

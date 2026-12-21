@@ -1,6 +1,10 @@
 package dev.wolsey.windowtimer.ui.jobs
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -24,19 +28,25 @@ class JobsViewModel(
     private val handle: SavedStateHandle
 ) : AndroidViewModel(app) {
 
-    private val search = handle.getStateFlow(KEY_SEARCH, "")
+    /**
+     * The search box. Compose state, so the field reads what's typed straight back; it's
+     * kept over rotation and if Android kills the app.
+     */
+    var search: String by mutableStateOf(handle[KEY_SEARCH] ?: "")
+        private set
 
     /** The job being edited and why its last save was refused, if it was. */
     private val edit = MutableStateFlow<Pair<Job, String?>?>(null)
 
     val state: StateFlow<JobsUiState> =
-        combine(JobStore.jobs(app), JobNoteStore.all(app), TypeStore.types(app), search, edit) {
+        combine(JobStore.jobs(app), JobNoteStore.all(app), TypeStore.types(app), snapshotFlow { search }, edit) {
                 jobs, notes, types, query, editing ->
             jobsUiState(jobs, notes, types, query, editing?.first, editing?.second)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JobsUiState())
 
-    fun setSearch(text: String) {
-        handle[KEY_SEARCH] = text.take(40)
+    fun onSearchChange(text: String) {
+        search = text.take(40)
+        handle[KEY_SEARCH] = search
     }
 
     fun startEdit(job: Job) {

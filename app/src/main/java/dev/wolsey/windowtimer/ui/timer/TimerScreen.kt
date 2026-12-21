@@ -53,7 +53,9 @@ fun TimerScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val run = state.inputs.run
+    // What's typed is read straight from the ViewModel, so text fields never lag behind.
+    val inputs = viewModel.inputs
+    val run = inputs.run
     val running = state.running
 
     var confirmCancel by remember { mutableStateOf(false) }
@@ -175,7 +177,7 @@ fun TimerScreen(
 
         SaveJobSection(
             existingJob = state.existingJob,
-            saveAsConstruction = state.inputs.saveAsConstruction,
+            saveAsConstruction = inputs.saveAsConstruction,
             onSaveAsConstructionChange = viewModel::setSaveAsConstruction,
             running = running,
             canSave = !running && run.jobName.isNotBlank(),
