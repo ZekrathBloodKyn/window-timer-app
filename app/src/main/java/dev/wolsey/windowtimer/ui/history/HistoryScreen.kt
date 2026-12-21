@@ -22,52 +22,37 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.Visit
-import dev.wolsey.windowtimer.data.store.PersonStore
-import dev.wolsey.windowtimer.data.store.RunStore
-import dev.wolsey.windowtimer.data.store.TypeStore
-import dev.wolsey.windowtimer.data.store.VisitStore
-import dev.wolsey.windowtimer.data.summarize
 import dev.wolsey.windowtimer.data.visitPeopleFromRuns
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * Past runs and visits, with filters and a summary. Its state and edits are in
+ * [HistoryViewModel]; this draws them, and keeps only which dialog or menu is open.
+ */
 @Composable
-fun HistoryScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    // Live views of the database; they update by themselves whenever anything changes.
-    val runs by remember { RunStore.runs(context) }.collectAsState(initial = emptyList())
-    val visits by remember { VisitStore.visits(context) }.collectAsState(initial = emptyList())
-    val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
-    val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
+fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val filters = state.filters
+    val people = state.data.people
+    val preset = filters.preset
+    val activePerson = state.activePerson
 
     val dateFormat = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
-    // The jobs to show; empty = all jobs. "" stands for entries saved without a name.
-    var jobFilter by rememberSaveable { mutableStateOf(arrayOf<String>()) }
-    var presetName by rememberSaveable { mutableStateOf(TimeFramePreset.LAST_30.name) }
-    var customFrom by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
-    var customTo by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
-    var personId by rememberSaveable { mutableLongStateOf(-2L) }   // -1 = everyone
-    var typeIds by rememberSaveable { mutableStateOf(longArrayOf()) }  // empty = all types
     var pickingFrom by remember { mutableStateOf(false) }
     var pickingTo by remember { mutableStateOf(false) }
     var editingRun by remember { mutableStateOf<Run?>(null) }
@@ -75,51 +60,6 @@ fun HistoryScreen(onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var addingVisit by remember { mutableStateOf(false) }
-    var filtersOpen by remember { mutableStateOf(HistoryPanels.filtersOpen(context)) }
-    var summaryOpen by remember { mutableStateOf(HistoryPanels.summaryOpen(context)) }
-
-
-    val entries = remember(runs, visits) { buildEntries(runs, visits) }
-    val names = entryJobNames(entries)
-    // Jobs whose last entry is gone drop out; if none are left, that means all jobs.
-    val activeJobs = jobFilter.mapNotNull { f -> names.firstOrNull { it.equals(f, ignoreCase = true) } }
-        .distinctBy { it.lowercase() }
-    val standard = types.firstOrNull { it.isStandard }
-    val typeOptions = remember(runs, types) { runTypes(runs, types) }
-    // Types no run has any more drop out; if none are left, that means all types.
-    val activeTypes = typeOptions.filter { it.first in typeIds }
-    val activeTypeIds = activeTypes.map { it.first }.toSet()
-    val preset = TimeFramePreset.entries.firstOrNull { it.name == presetName } ?: TimeFramePreset.LAST_30
-    val range = timeRangeFor(preset, customFrom, customTo)
-    val ownerId = people.firstOrNull { it.isOwner }?.id ?: 0L
-    // With more than one person, start on the owner (the first person). Choosing "Everyone"
-    // is remembered as -1. A person who has been deleted also falls back to the owner.
-    val activePerson = when {
-        people.size < 2 || personId == -1L -> null
-        else -> people.firstOrNull { it.id == personId }
-            ?: people.firstOrNull { it.isOwner }
-            ?: people.first()
-    }
-
-    val shown = entries.mapNotNull { entry ->
-        if (!entry.matchesJobs(activeJobs) || (range != null && entry.sortTime !in range)) null
-        // Choosing a person shows the runs they worked and the visits they were at. A visit
-        // with several runs keeps just the runs that match.
-        else entry.narrowed(activeTypeIds, standard, activePerson?.id, ownerId)
-    }
-    // Averages are about runs only; visits that had no run don't count.
-    val summary = summarize(
-        shown.flatMap { it.shownRuns },
-        activePerson?.id,
-        ownerId,
-        visits.associateBy { it.id }
-    )
-
-    val visitWindowTotals = remember(runs) {
-        runs.mapNotNull { r -> r.visitId?.let { it to r.windows } }
-            .groupBy({ it.first }, { it.second })
-            .mapValues { it.value.sum() }
-    }
 
     Column(
         modifier = Modifier
@@ -157,36 +97,30 @@ fun HistoryScreen(onBack: () -> Unit) {
             }
         }
 
-        if (entries.isEmpty()) {
+        if (state.entries.isEmpty()) {
             Text("Nothing yet. Finish a timer or mark an arrival to record something.")
         } else {
             val rangeFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
             CollapsibleHeader(
                 title = "Filters",
-                expanded = filtersOpen,
-                onToggle = {
-                    filtersOpen = !filtersOpen
-                    HistoryPanels.setFiltersOpen(context, filtersOpen)
-                },
+                expanded = state.filtersOpen,
+                onToggle = viewModel::toggleFilters,
                 // Closed, it says what the filters are set to, so hidden filters aren't a surprise.
-                detail = if (filtersOpen) null else filterSummary(
+                detail = if (state.filtersOpen) null else filterSummary(
                     timeFrame = if (preset == TimeFramePreset.CUSTOM) {
-                        "${rangeFormat.format(Date(customFrom))} – ${rangeFormat.format(Date(customTo))}"
+                        "${rangeFormat.format(Date(filters.customFrom))} – ${rangeFormat.format(Date(filters.customTo))}"
                     } else preset.label,
                     personName = activePerson?.name,
-                    jobs = activeJobs,
-                    typeNames = activeTypes.map { it.second }
+                    jobs = state.activeJobs,
+                    typeNames = state.activeTypes.map { it.second }
                 )
             )
-            AnimatedVisibility(visible = filtersOpen) {
+            AnimatedVisibility(visible = state.filtersOpen) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     JobFilter(
-                        names = names,
-                        selected = activeJobs,
-                        onChange = {
-                            @Suppress("AssignedValueIsNeverRead")
-                            jobFilter = it.toTypedArray()
-                        }
+                        names = state.jobNames,
+                        selected = state.activeJobs,
+                        onChange = viewModel::setJobs
                     )
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,35 +128,27 @@ fun HistoryScreen(onBack: () -> Unit) {
                             label = "Time frame",
                             selectedLabel = preset.label,
                             options = TimeFramePreset.entries.map { it to it.label },
-                            onSelect = {
-                                @Suppress("AssignedValueIsNeverRead")
-                                presetName = it.name
-                            },
+                            onSelect = viewModel::setPreset,
                             modifier = Modifier.weight(1f)
                         )
                         if (people.size > 1) {
                             FilterDropdown(
                                 label = "Person",
                                 selectedLabel = activePerson?.name ?: "Everyone",
-                                options = listOf(-1L to "Everyone") + people.map { it.id to it.name },
-                                onSelect = {
-                                    @Suppress("AssignedValueIsNeverRead")
-                                    personId = it
-                                },
+                                options = listOf(HistoryFilterState.EVERYONE to "Everyone") +
+                                        people.map { it.id to it.name },
+                                onSelect = viewModel::setPerson,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
                     // Only worth offering once more than one type has been recorded.
-                    if (typeOptions.size > 1) {
+                    if (state.typeOptions.size > 1) {
                         TypeFilter(
-                            options = typeOptions,
-                            selected = activeTypes,
-                            onChange = {
-                                @Suppress("AssignedValueIsNeverRead")
-                                typeIds = it.toLongArray()
-                            }
+                            options = state.typeOptions,
+                            selected = state.activeTypes,
+                            onChange = viewModel::setTypes
                         )
                     }
 
@@ -234,34 +160,31 @@ fun HistoryScreen(onBack: () -> Unit) {
                             OutlinedButton(
                                 onClick = { pickingFrom = true },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("From ${rangeFormat.format(Date(customFrom))}") }
+                            ) { Text("From ${rangeFormat.format(Date(filters.customFrom))}") }
                             OutlinedButton(
                                 onClick = { pickingTo = true },
                                 modifier = Modifier.weight(1f)
-                            ) { Text("To ${rangeFormat.format(Date(customTo))}") }
+                            ) { Text("To ${rangeFormat.format(Date(filters.customTo))}") }
                         }
                     }
                 }
             }
 
-            if (summary != null) {
+            state.summary?.let { summary ->
                 SummaryCard(
                     summary = summary,
                     personName = activePerson?.name,
-                    expanded = summaryOpen,
-                    onToggle = {
-                        summaryOpen = !summaryOpen
-                        HistoryPanels.setSummaryOpen(context, summaryOpen)
-                    }
+                    expanded = state.summaryOpen,
+                    onToggle = viewModel::toggleSummary
                 )
             }
-            if (shown.isEmpty()) Text("Nothing matches these filters.")
+            if (state.shown.isEmpty()) Text("Nothing matches these filters.")
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(
-                    shown,
+                    state.shown,
                     key = { entry ->
                         when (entry) {
                             is HistoryEntry.RunEntry -> "run-${entry.run.id}"
@@ -278,34 +201,31 @@ fun HistoryScreen(onBack: () -> Unit) {
                             timeFormat = timeFormat,
                             onEdit = { editingRun = entry.run },
                             onEditVisit = { entry.visit?.let { editingVisit = it } },
-                            onDelete = { scope.launch { RunStore.delete(context, entry.run) } },
-                            visitWindows = entry.run.visitId?.let { visitWindowTotals[it] } ?: entry.run.windows,
+                            onDelete = { viewModel.deleteRun(entry.run) },
+                            visitWindows = entry.run.visitId?.let { state.visitWindowTotals[it] }
+                                ?: entry.run.windows,
                         )
 
                         is HistoryEntry.MultiRunVisitEntry -> MultiRunVisitCard(
                             entry = entry,
-                            peopleNames = if (people.size < 2) emptyList()
-                            else visitPeopleFromRuns(entry.allRuns, ownerId)
-                                .mapNotNull { id -> people.firstOrNull { it.id == id }?.name },
+                            peopleNames = state.names(visitPeopleFromRuns(entry.allRuns, state.ownerId)),
                             date = dateFormat.format(Date(entry.visit.arrivedAt)),
                             timeFormat = timeFormat,
-                            visitWindows = visitWindowTotals[entry.visit.id] ?: 0,
+                            visitWindows = state.visitWindowTotals[entry.visit.id] ?: 0,
                             onEditVisit = { editingVisit = entry.visit },
-                            onDeleteVisit = { scope.launch { VisitStore.delete(context, entry.visit) } },
+                            onDeleteVisit = { viewModel.deleteVisit(entry.visit) },
                             onEditRun = { editingRun = it },
-                            onDeleteRun = { run -> scope.launch { RunStore.delete(context, run) } }
+                            onDeleteRun = viewModel::deleteRun
                         )
 
                         is HistoryEntry.VisitEntry -> VisitCard(
                             visit = entry.visit,
                             // Names are only worth showing once there's more than one person.
-                            peopleNames = if (people.size < 2) emptyList()
-                            else entry.visit.personIdsOr(ownerId)
-                                .mapNotNull { id -> people.firstOrNull { it.id == id }?.name },
+                            peopleNames = state.names(entry.visit.personIdsOr(state.ownerId)),
                             date = dateFormat.format(Date(entry.visit.arrivedAt)),
                             timeFormat = timeFormat,
                             onEdit = { editingVisit = entry.visit },
-                            onDelete = { scope.launch { VisitStore.delete(context, entry.visit) } }
+                            onDelete = { viewModel.deleteVisit(entry.visit) }
                         )
                     }
                 }
@@ -318,7 +238,7 @@ fun HistoryScreen(onBack: () -> Unit) {
         EditRunDialog(
             run = run,
             onSave = { updated ->
-                scope.launch { RunStore.update(context, updated) }
+                viewModel.updateRun(updated)
                 editingRun = null
             },
             onDismiss = { editingRun = null }
@@ -329,9 +249,9 @@ fun HistoryScreen(onBack: () -> Unit) {
     editingVisit?.let { visit ->
         EditVisitDialog(
             visit = visit,
-            showPeople = visit.id !in visitWindowTotals,
+            showPeople = visit.id !in state.visitWindowTotals,
             onSave = { updated ->
-                scope.launch { VisitStore.update(context, updated) }
+                viewModel.updateVisit(updated)
                 editingVisit = null
             },
             onDismiss = { editingVisit = null }
@@ -342,7 +262,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     if (adding) {
         AddRunDialog(
             onSave = { run ->
-                scope.launch { RunStore.addHistorical(context, run) }
+                viewModel.addRun(run)
                 adding = false
             },
             onDismiss = { adding = false }
@@ -353,7 +273,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     if (addingVisit) {
         AddVisitDialog(
             onSave = { visit ->
-                scope.launch { VisitStore.add(context, visit) }
+                viewModel.addVisit(visit)
                 addingVisit = false
             },
             onDismiss = { addingVisit = false }
@@ -363,8 +283,8 @@ fun HistoryScreen(onBack: () -> Unit) {
     @Suppress("AssignedValueIsNeverRead")
     if (pickingFrom) {
         DatePickDialog(
-            initial = customFrom,
-            onConfirm = { customFrom = it },
+            initial = filters.customFrom,
+            onConfirm = viewModel::setCustomFrom,
             onDismiss = { pickingFrom = false }
         )
     }
@@ -372,8 +292,8 @@ fun HistoryScreen(onBack: () -> Unit) {
     @Suppress("AssignedValueIsNeverRead")
     if (pickingTo) {
         DatePickDialog(
-            initial = customTo,
-            onConfirm = { customTo = it },
+            initial = filters.customTo,
+            onConfirm = viewModel::setCustomTo,
             onDismiss = { pickingTo = false }
         )
     }

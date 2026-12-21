@@ -1,0 +1,109 @@
+package dev.wolsey.windowtimer.ui.history
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import dev.wolsey.windowtimer.data.db.Run
+import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.store.RunStore
+import dev.wolsey.windowtimer.data.store.TypeStore
+import dev.wolsey.windowtimer.data.store.VisitStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.launch
+
+/**
+ * The History screen's filters, what they show, and the edits made there. It belongs to
+ * the screen's visit, so the filters start fresh each time; [SavedStateHandle] keeps them
+ * over rotation and if Android kills the app.
+ */
+class HistoryViewModel(
+    private val app: Application,
+    private val handle: SavedStateHandle
+) : AndroidViewModel(app) {
+
+    private val filters = MutableStateFlow(restoreFilters())
+    private val filtersOpen = MutableStateFlow(HistoryPanels.filtersOpen(app))
+    private val summaryOpen = MutableStateFlow(HistoryPanels.summaryOpen(app))
+
+    // Live views of the database; they update by themselves whenever anything changes.
+    private val data = combine(
+        RunStore.runs(app), VisitStore.visits(app), PersonStore.people(app), TypeStore.types(app)
+    ) { runs, visits, people, types -> HistoryData(runs, visits, people, types) }
+
+    val state: StateFlow<HistoryUiState> =
+        combine(filters, data, filtersOpen, summaryOpen) { f, d, fOpen, sOpen ->
+            historyUiState(f, d, System.currentTimeMillis(), fOpen, sOpen)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            historyUiState(filters.value, HistoryData(), System.currentTimeMillis())
+        )
+
+    // ---- Filters -----------------------------------------------------------------------
+
+    fun setJobs(jobs: List<String>) = update { it.copy(jobs = jobs) }
+    fun setPreset(preset: TimeFramePreset) = update { it.copy(preset = preset) }
+    fun setPerson(id: Long) = update { it.copy(personId = id) }
+    fun setTypes(ids: Collection<Long>) = update { it.copy(typeIds = ids.toSet()) }
+    fun setCustomFrom(ms: Long) = update { it.copy(customFrom = ms) }
+    fun setCustomTo(ms: Long) = update { it.copy(customTo = ms) }
+
+    /** Folding the filters or the summary away is remembered for next time. */
+    fun toggleFilters() = HistoryPanels.setFiltersOpen(app, filtersOpen.updateAndGet { !it })
+    fun toggleSummary() = HistoryPanels.setSummaryOpen(app, summaryOpen.updateAndGet { !it })
+
+    // ---- Edits -------------------------------------------------------------------------
+
+    fun addRun(run: Run) = save { RunStore.addHistorical(app, run) }
+    fun updateRun(run: Run) = save { RunStore.update(app, run) }
+    fun deleteRun(run: Run) = save { RunStore.delete(app, run) }
+    fun addVisit(visit: Visit) = save { VisitStore.add(app, visit) }
+    fun updateVisit(visit: Visit) = save { VisitStore.update(app, visit) }
+    fun deleteVisit(visit: Visit) = save { VisitStore.delete(app, visit) }
+
+    /** The stores finish a save even if this screen closes first (see outlivingCaller). */
+    private fun save(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    // ---- Saved filters -----------------------------------------------------------------
+
+    private fun update(change: (HistoryFilterState) -> HistoryFilterState) {
+        val f = filters.updateAndGet(change)
+        handle[KEY_JOBS] = f.jobs.toTypedArray()
+        handle[KEY_PRESET] = f.preset.name
+        handle[KEY_FROM] = f.customFrom
+        handle[KEY_TO] = f.customTo
+        handle[KEY_PERSON] = f.personId
+        handle[KEY_TYPES] = f.typeIds.toLongArray()
+    }
+
+    private fun restoreFilters(): HistoryFilterState {
+        val now = System.currentTimeMillis()
+        return HistoryFilterState(
+            jobs = handle.get<Array<String>>(KEY_JOBS)?.toList().orEmpty(),
+            preset = TimeFramePreset.entries.firstOrNull { it.name == handle.get<String>(KEY_PRESET) }
+                ?: TimeFramePreset.LAST_30,
+            customFrom = handle[KEY_FROM] ?: now,
+            customTo = handle[KEY_TO] ?: now,
+            personId = handle[KEY_PERSON] ?: HistoryFilterState.NOT_CHOSEN,
+            typeIds = handle.get<LongArray>(KEY_TYPES)?.toSet().orEmpty()
+        )
+    }
+
+    private companion object {
+        const val KEY_JOBS = "jobs"
+        const val KEY_PRESET = "preset"
+        const val KEY_FROM = "from"
+        const val KEY_TO = "to"
+        const val KEY_PERSON = "person"
+        const val KEY_TYPES = "types"
+    }
+}

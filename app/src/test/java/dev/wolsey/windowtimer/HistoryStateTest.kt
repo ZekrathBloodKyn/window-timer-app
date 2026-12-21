@@ -1,0 +1,64 @@
+package dev.wolsey.windowtimer
+
+import dev.wolsey.windowtimer.TestData.me
+import dev.wolsey.windowtimer.TestData.sam
+import dev.wolsey.windowtimer.TestData.soloRun
+import dev.wolsey.windowtimer.TestData.types
+import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.ui.history.HistoryData
+import dev.wolsey.windowtimer.ui.history.HistoryFilterState
+import dev.wolsey.windowtimer.ui.history.TimeFramePreset
+import dev.wolsey.windowtimer.ui.history.historyUiState
+import dev.wolsey.windowtimer.ui.history.shownRuns
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/** What History shows, worked out from its filters and what's saved. */
+class HistoryStateTest {
+    private val allTime = HistoryFilterState(preset = TimeFramePreset.ALL)
+    private val runA = soloRun().copy(jobName = "A", id = 1)
+    private val runB = soloRun().copy(jobName = "B", id = 2)
+    private val data = HistoryData(runs = listOf(runA, runB), people = listOf(me), types = types)
+
+    @Test
+    fun withOnePersonThereIsNoPersonFilter() {
+        assertNull(historyUiState(allTime.copy(personId = sam.id), data, 0L).activePerson)
+    }
+
+    @Test
+    fun withACrewItStartsOnTheOwnerAndFallsBackFromSomeoneDeleted() {
+        val crew = data.copy(people = listOf(me, sam))
+        assertEquals(me, historyUiState(allTime, crew, 0L).activePerson)
+        assertEquals(sam, historyUiState(allTime.copy(personId = sam.id), crew, 0L).activePerson)
+        assertEquals(me, historyUiState(allTime.copy(personId = 99L), crew, 0L).activePerson)
+        assertNull(
+            historyUiState(allTime.copy(personId = HistoryFilterState.EVERYONE), crew, 0L).activePerson
+        )
+    }
+
+    @Test
+    fun aChosenJobThatsGoneDropsOutAndNoneLeftMeansAll() {
+        val s = historyUiState(allTime.copy(jobs = listOf("a", "Gone")), data, 0L)
+        assertEquals(listOf("A"), s.activeJobs)
+        assertEquals(listOf(runA), s.shown.flatMap { it.shownRuns })
+
+        val none = historyUiState(allTime.copy(jobs = listOf("Gone")), data, 0L)
+        assertEquals(emptyList<String>(), none.activeJobs)
+        assertEquals(2, none.shown.size)
+    }
+
+    @Test
+    fun visitWindowsAddUpOverItsRuns() {
+        val visit = Visit(jobName = "A", arrivedAt = 0L, id = 5)
+        val s = historyUiState(
+            allTime,
+            data.copy(
+                runs = listOf(runA.copy(visitId = 5), runB.copy(jobName = "A", visitId = 5)),
+                visits = listOf(visit)
+            ),
+            0L
+        )
+        assertEquals(mapOf(5L to 24), s.visitWindowTotals)
+    }
+}
