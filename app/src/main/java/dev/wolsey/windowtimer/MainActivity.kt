@@ -28,6 +28,7 @@ import dev.wolsey.windowtimer.ui.jobs.JobsScreen
 import dev.wolsey.windowtimer.ui.route.RouteScreen
 import dev.wolsey.windowtimer.ui.settings.SettingsScreen
 import dev.wolsey.windowtimer.ui.timer.CountRowsSaver
+import dev.wolsey.windowtimer.ui.timer.RunInputs
 import dev.wolsey.windowtimer.ui.timer.TimerScreen
 import kotlinx.coroutines.launch
 
@@ -42,6 +43,10 @@ class MainActivity : ComponentActivity() {
             TypeStore.ensureStandard(applicationContext)
             PersonStore.ensureOwner(applicationContext)
         }
+        // A fresh start while a run is saved (after Android killed the app, or after leaving
+        // with Back mid-run) gets back what was entered for it. Otherwise the saved state
+        // below already has it.
+        val saved = if (savedInstanceState == null) RunInputs.load(applicationContext) else null
         setContent {
             val dark = isSystemInDarkTheme()
             val colors = when {
@@ -53,15 +58,17 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     var screen by rememberSaveable { mutableStateOf(Screen.TIMER) }
-                    var jobName by rememberSaveable { mutableStateOf("") }
-                    var address by rememberSaveable { mutableStateOf("") }
+                    var jobName by rememberSaveable { mutableStateOf(saved?.jobName.orEmpty()) }
+                    var address by rememberSaveable { mutableStateOf(saved?.address.orEmpty()) }
                     var rows by rememberSaveable(stateSaver = CountRowsSaver) {
-                        mutableStateOf(emptyList())
+                        mutableStateOf(saved?.rows.orEmpty())
                     }
                     var crewIds by rememberSaveable(
                         stateSaver = listSaver(save = { it }, restore = { it })
-                    ) { mutableStateOf(emptyList<Long>()) }
-                    var availability by rememberSaveable { mutableStateOf("") }
+                    ) { mutableStateOf(saved?.crewIds.orEmpty()) }
+                    var availability by rememberSaveable {
+                        mutableStateOf(saved?.availability.orEmpty())
+                    }
 
                     when (screen) {
                         Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.TIMER })

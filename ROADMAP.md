@@ -12,7 +12,11 @@ version-bump warnings, 64 unit tests passing, database at version 11.
 ## Do first
 
 ### 1. Recover a run that was interrupted
-- [ ] Done (commit: )
+- [x] Done (commit: see "Recover a run that was interrupted" in git log)
+
+Tested on a phone (2026-12-21): a killed process is restarted by Android within about
+5 s and carries on; after a force stop the app asks to resume, counting the closed time
+for a running run and none for a paused one.
 
 **Problem:** A run in progress lives only in memory. `TimerService` keeps `running`,
 `startRealtime`, `totalMs`, `paused`, `pausedElapsedMs`, `marks`, `stopwatch` and
@@ -57,7 +61,9 @@ backs up everything, including the OpenRouteService key, which is in the SharedP
 file written by `data/RoutingSettings.kt`.
 
 **Plan:** Keep the database and settings in backups (so a new phone gets the history),
-but leave out the preferences file that holds the key. Write the rules in both files:
+but leave out the preferences file that holds the key. Also leave out `active_run.xml`
+(the run in progress, from #1), or a restored phone would offer to resume a run from the
+old one. Write the rules in both files:
 `backup_rules.xml` for Android 11 and below, `data_extraction_rules.xml` for 12 and up.
 
 **Done when:** the rules are written on purpose, and `adb shell bmgr backupnow` followed

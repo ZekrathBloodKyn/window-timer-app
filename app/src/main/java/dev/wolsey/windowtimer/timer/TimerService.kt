@@ -33,6 +33,8 @@ class TimerService : Service() {
         const val ACTION_PAUSE = "dev.wolsey.windowtimer.PAUSE"
         const val ACTION_RESUME = "dev.wolsey.windowtimer.RESUME"
         const val ACTION_RETIME = "dev.wolsey.windowtimer.RETIME"
+        /** Picks up the run saved in [ActiveRun], after Android killed the app mid-run. */
+        const val ACTION_RESTORE = "dev.wolsey.windowtimer.RESTORE"
         const val EXTRA_TOTAL_MS = "total_ms"
         const val EXTRA_JOB_NAME = "job_name"
         const val EXTRA_INTERIOR = "interior"
@@ -109,6 +111,8 @@ class TimerService : Service() {
                     stopwatchMode = intent.getBooleanExtra(EXTRA_STOPWATCH, false)
                 )
             }
+            // No intent: Android restarted the service after killing it mid-run.
+            ACTION_RESTORE, null -> if (!restore()) stopSelf(startId)
             ACTION_FINISH -> finish(intent)
             ACTION_CANCEL -> stop()
             ACTION_PAUSE -> pause()
@@ -125,10 +129,11 @@ class TimerService : Service() {
                     intent.getLongExtra(EXTRA_TOTAL_MS, 0L),
                     intent.getLongExtra(EXTRA_INTERIOR_MS, 0L)
                 )
+                persist()
             }
-
         }
-        return START_NOT_STICKY
+        // While a run is going, ask Android to restart the service if it has to kill it.
+        return if (running) START_STICKY else START_NOT_STICKY
     }
 
     private fun start(
@@ -155,10 +160,7 @@ class TimerService : Service() {
         paused = false
         finishing = false
 
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock?.let { if (it.isHeld) it.release() }
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "windowtimer:run")
-            .apply { acquire(totalMs + MAX_RUN_MS) }
+        holdWakeLock()
 
         startForeground(
             NOTIFICATION_ID,
@@ -172,7 +174,89 @@ class TimerService : Service() {
         if (stopwatchMode) {
             handler.postDelayed(stopwatchTick, OVERTIME_UPDATE_MS)
             scheduleStopwatchAlert(0L)
-        }    }
+        }
+        persist()
+    }
+
+    /**
+     * Picks the run saved in [ActiveRun] back up, carrying on from where its clock is now.
+     * Alerts whose time passed while the app was gone count as done without sounding.
+     * Returns false when there's nothing to pick up, or it can't be shown.
+     */
+    private fun restore(): Boolean {
+        if (running) return true
+        val saved = ActiveRun.loadService(this) ?: return false
+        val elapsed = ActiveRun.elapsedNow(this, saved)
+
+        handler.removeCallbacksAndMessages(null)
+        jobName = saved.jobName
+        plannedBreakdown = saved.plannedBreakdown
+        interiorCount = saved.interior
+        exteriorCount = saved.exterior
+        startedAt = saved.startedAt
+        stopwatch = saved.stopwatch
+        stopwatchEveryMs = saved.stopwatchEveryMs
+        totalMs = saved.totalMs
+        marks = saved.marks
+        firedCount = maxOf(saved.firedCount, saved.marks.count { it.timeMs <= elapsed })
+        running = true
+        finishing = false
+        paused = saved.paused
+
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(if (paused) "Paused" else "Run resumed"))
+        } catch (e: Exception) {
+            // Android can refuse when it restarts the service in the background. The run
+            // stays saved, and opening the app offers to resume it.
+            Log.w("TimerService", "Couldn't resume the run in the background", e)
+            running = false
+            paused = false
+            return false
+        }
+
+        if (paused) {
+            pausedElapsedMs = elapsed
+        } else {
+            startRealtime = SystemClock.elapsedRealtime() - elapsed
+            holdWakeLock()
+            scheduleRemaining(elapsed)
+        }
+        persist()
+        return true
+    }
+
+    /** Saves where the run is now, so it can be picked back up if Android kills the app. */
+    private fun persist() {
+        if (!running || finishing) return
+        ActiveRun.saveService(
+            this,
+            ServiceSnapshot(
+                jobName = jobName,
+                plannedBreakdown = plannedBreakdown,
+                interior = interiorCount,
+                exterior = exteriorCount,
+                startedAt = startedAt,
+                totalMs = totalMs,
+                marks = marks,
+                firedCount = firedCount,
+                stopwatch = stopwatch,
+                paused = paused,
+                pausedElapsedMs = pausedElapsedMs,
+                stopwatchEveryMs = stopwatchEveryMs,
+                startRealtime = startRealtime,
+                zeroWallMs = System.currentTimeMillis() - elapsedMs(),
+                bootCount = ActiveRun.bootCount(this)
+            )
+        )
+    }
+
+    /** Keeps the CPU awake for the rest of the run, with a safety limit. */
+    private fun holdWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "windowtimer:run")
+            .apply { acquire(totalMs + MAX_RUN_MS) }
+    }
 
     private fun pause() {
         if (!running || paused) return
@@ -185,6 +269,7 @@ class TimerService : Service() {
             .notify(NOTIFICATION_ID, buildNotification("Paused"))
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        persist()
     }
 
     private fun resume() {
@@ -194,13 +279,9 @@ class TimerService : Service() {
         startRealtime = SystemClock.elapsedRealtime() - elapsed
         paused = false
 
-        // Keep the wake lock good for the rest of the run.
-        wakeLock?.let { if (it.isHeld) it.release() }
-        val pm = getSystemService(POWER_SERVICE) as PowerManager
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "windowtimer:run")
-            .apply { acquire(totalMs + MAX_RUN_MS) }
-
+        holdWakeLock()
         scheduleRemaining(elapsed)
+        persist()
     }
 
     /** Schedules everything still to come, given how much time has elapsed. */
@@ -288,6 +369,7 @@ class TimerService : Service() {
         if (!running) return
         val mark = marks.getOrNull(index) ?: return
         firedCount = index + 1
+        persist()
 
         // Read settings now, so changes made during a run take effect.
         val config = AlertSettings.load(this)[mark.sound]
@@ -338,6 +420,8 @@ class TimerService : Service() {
         scope.launch {
             try {
                 run?.let { RunStore.add(applicationContext, it) }
+                // Saved, so there's nothing left to pick back up.
+                ActiveRun.clear(applicationContext)
             } catch (e: Exception) {
                 Log.e("TimerService", "Couldn't save the run", e)
             }
@@ -356,6 +440,7 @@ class TimerService : Service() {
         finishing = false
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
+        ActiveRun.clear(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

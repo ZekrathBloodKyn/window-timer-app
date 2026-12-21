@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
+import dev.wolsey.windowtimer.timer.ActiveRun
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -123,7 +124,13 @@ fun TimerScreen(
     var serviceMarks by remember { mutableStateOf<List<Mark>>(emptyList()) }
     var stopwatchMode by rememberSaveable { mutableStateOf(false) }
     // Who has "times unknown" switched on, kept as text so it survives rotation.
-    var unknownText by rememberSaveable { mutableStateOf("") }
+    var unknownText by rememberSaveable {
+        mutableStateOf(RunInputs.load(context)?.unknownIds.orEmpty())
+    }
+    // A run Android killed the app during, which the service hasn't picked back up.
+    var interrupted by remember {
+        mutableStateOf(if (TimerService.running) null else ActiveRun.loadService(context))
+    }
     // The kind a newly saved job starts as. A job that's already saved keeps its own kind.
     var saveAsConstruction by rememberSaveable { mutableStateOf(false) }
     var serviceStopwatch by remember { mutableStateOf(TimerService.stopwatch) }
@@ -164,6 +171,17 @@ fun TimerScreen(
             serviceStopwatch = TimerService.stopwatch
             fired = TimerService.firedCount
             delay(250)
+        }
+    }
+
+    // While a run is going, keep what was entered for it saved, so a reopened app shows the
+    // same run and Finish records the right windows and people.
+    LaunchedEffect(running, jobName, address, rows, crewIds, availability, unknownText) {
+        if (running) {
+            RunInputs.save(
+                context,
+                RunInputs(jobName, address, rows, crewIds, availability, unknownText)
+            )
         }
     }
 
@@ -717,6 +735,48 @@ fun TimerScreen(
                 scope.launch { JobNoteStore.markDone(context, waiting) }
             },
             onLater = { reminders = null }
+        )
+    }
+
+    // Once the service has the run back, by the button or by itself, the prompt is done with.
+    LaunchedEffect(running) {
+        if (running) interrupted = null
+    }
+    val lost = interrupted
+    if (lost != null && !running) {
+        val elapsedNow = remember(lost) { ActiveRun.elapsedNow(context, lost) }
+        val what = if (lost.jobName.isBlank()) "A run" else "The run for ${lost.jobName}"
+        AlertDialog(
+            // A choice has to be made; tapping outside would leave the run in limbo.
+            onDismissRequest = {},
+            title = { Text("Run interrupted") },
+            text = {
+                Text(
+                    "$what was stopped when Android closed the app. " +
+                            if (lost.paused) "It was paused at ${formatClock(elapsedNow)}."
+                            else "It's at ${formatClock(elapsedNow)}, counting the time the " +
+                                    "app was closed."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    interrupted = null
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, TimerService::class.java)
+                            .setAction(TimerService.ACTION_RESTORE)
+                    )
+                }) { Text("Resume") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    interrupted = null
+                    ActiveRun.clear(context)
+                    onAvailabilityChange("")
+                    unknownText = ""
+                    Toast.makeText(context, "Run discarded", Toast.LENGTH_SHORT).show()
+                }) { Text("Discard") }
+            }
         )
     }
 
