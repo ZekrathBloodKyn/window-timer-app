@@ -189,6 +189,19 @@ fun TimerScreen(
         onDispose { view.keepScreenOn = false }
     }
 
+    // A crew picked on the chips is who's at the job's open visit, until a run is saved to
+    // it; the crew loaded when the screen opens isn't, so it can't overwrite a visit.
+    val changeCrew: (List<Long>) -> Unit = { ids ->
+        onCrewChange(ids)
+        openVisit?.let { visit ->
+            scope.launch {
+                VisitStore.setPeopleIfNoRuns(
+                    context, visit.id, ids.filter { id -> people.any { it.id == id } }
+                )
+            }
+        }
+    }
+
     val crew = people.filter { it.id in crewIds }
     val crewIdSet = crew.map { it.id }.toSet()
     // The time now, refreshed twice a minute, for turning picked clock times into offsets.
@@ -338,7 +351,10 @@ fun TimerScreen(
                 OutlinedButton(
                     onClick = {
                         scope.launch {
-                            VisitStore.markArrival(context, jobName)
+                            // Only people who still exist; the crew can hold someone just deleted.
+                            VisitStore.markArrival(
+                                context, jobName, crewIds.filter { id -> people.any { it.id == id } }
+                            )
                             Toast.makeText(context, "Arrival marked", Toast.LENGTH_SHORT).show()
                         }
                     },
@@ -385,14 +401,14 @@ fun TimerScreen(
                 people = people,
                 selectedIds = crewIds,
                 onChange = {
-                    onCrewChange(it)
+                    changeCrew(it)
                     resetChecks()
                 },
                 enabled = !running,
                 canEditTimes = personTimes.canEdit,
                 onEditTimes = personTimes.open
             )
-            SavedCrewChips(people, crewIds, onCrewChange, enabled = !running)
+            SavedCrewChips(people, crewIds, changeCrew, enabled = !running)
             LiveTimes(
                 crew = crew,
                 availability = presence,

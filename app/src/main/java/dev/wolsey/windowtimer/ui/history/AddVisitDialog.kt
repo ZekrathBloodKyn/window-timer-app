@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -20,8 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.ui.timer.JobNameField
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -39,7 +43,11 @@ fun AddVisitDialog(
 ) {
     val format = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
 
+    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
+    // Starts with the crew from the last run, like the timer screen.
+    val lastCrew = remember { PersonStore.lastCrewIds(context) }
+    var peopleIds by remember { mutableStateOf(emptyList<Long>()) }
     var arrivedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var departedAt by remember { mutableStateOf<Long?>(null) }
     var pickingArrivalDate by remember { mutableStateOf(false) }
@@ -58,13 +66,22 @@ fun AddVisitDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add past visit") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 JobNameField(
                     name = name,
                     onNameChange = { name = it },
                     onPick = { job -> name = job.name },
                     enabled = true,
                     modifier = Modifier.fillMaxWidth()
+                )
+
+                VisitPeoplePicker(
+                    selected = peopleIds,
+                    onChange = { peopleIds = it },
+                    fallback = lastCrew
                 )
 
                 Text("Arrived", style = MaterialTheme.typography.titleSmall)
@@ -114,7 +131,14 @@ fun AddVisitDialog(
             TextButton(
                 enabled = valid,
                 onClick = {
-                    onSave(Visit(jobName = name.trim(), arrivedAt = arrivedAt, departedAt = departedAt))
+                    onSave(
+                        Visit(
+                            jobName = name.trim(),
+                            arrivedAt = arrivedAt,
+                            departedAt = departedAt,
+                            people = Visit.encodePeople(peopleIds)
+                        )
+                    )
                 }
             ) { Text("Add") }
         },

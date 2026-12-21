@@ -42,6 +42,9 @@ interface VisitDao {
     )
     suspend fun findContaining(name: String, time: Long): Visit?
 
+    @Query("SELECT * FROM visits WHERE id = :id")
+    suspend fun getById(id: Long): Visit?
+
     @Insert
     suspend fun insert(visit: Visit): Long
 

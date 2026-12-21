@@ -25,6 +25,7 @@ object RunStore {
             } else null
 
             db.runDao().insert(if (visit != null) run.copy(visitId = visit.id) else run)
+            if (visit != null) VisitStore.refreshPeopleFromRuns(db, visit.id)
         }
     }
 
@@ -37,15 +38,30 @@ object RunStore {
             } else null
 
             db.runDao().insert(if (visit != null) run.copy(visitId = visit.id) else run)
+            if (visit != null) VisitStore.refreshPeopleFromRuns(db, visit.id)
         }
     }
 
-    /** Saves changes to a run. It's matched by its id, which edits don't change. */
+    /**
+     * Saves changes to a run. It's matched by its id, which edits don't change. Its visit's
+     * people follow its crew, and so do those of a visit it was moved off.
+     */
     suspend fun update(context: Context, run: Run) {
-        AppDatabase.get(context).runDao().update(run)
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            val before = db.runDao().getById(run.id)
+            db.runDao().update(run)
+            setOfNotNull(before?.visitId, run.visitId)
+                .forEach { VisitStore.refreshPeopleFromRuns(db, it) }
+        }
     }
 
+    /** Deletes a run. Its visit's people are worked out again from the runs it has left. */
     suspend fun delete(context: Context, run: Run) {
-        AppDatabase.get(context).runDao().delete(run)
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            db.runDao().delete(run)
+            run.visitId?.let { VisitStore.refreshPeopleFromRuns(db, it) }
+        }
     }
 }

@@ -19,6 +19,15 @@ data class RunSummary(
     val windowsPerDay: Double? = null  // windows done over [workDays]
 )
 
+/**
+ * Who was at a visit that holds these runs: everyone who worked any of them, in the order
+ * the runs started. Runs with no crew saved count as [ownerId].
+ */
+fun visitPeopleFromRuns(runs: List<Run>, ownerId: Long): List<Long> =
+    runs.sortedBy { it.startedAt }
+        .flatMap { run -> run.shares(ownerId).map { it.personId } }
+        .distinct()
+
 /** How many windows one person did in one run, and how long they were there. */
 data class Share(val personId: Long, val windows: Int, val presentMs: Long)
 

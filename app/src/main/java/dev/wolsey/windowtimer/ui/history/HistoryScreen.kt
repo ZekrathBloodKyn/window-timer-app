@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -54,12 +56,12 @@ import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.RunSummary
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.Visit
-import dev.wolsey.windowtimer.data.shares
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.RunStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.store.VisitStore
 import dev.wolsey.windowtimer.data.summarize
+import dev.wolsey.windowtimer.data.visitPeopleFromRuns
 import dev.wolsey.windowtimer.timer.formatClock
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -120,17 +122,15 @@ fun HistoryScreen(onBack: () -> Unit) {
             ?: people.first()
     }
 
-    val shown = entries.filter { entry ->
-        entry.matchesJobs(activeJobs) &&
-                entry.matchesTypes(activeTypeIds, standard) &&
-                (range == null || entry.sortTime in range) &&
-                // Choosing a person shows only the runs they worked; visits have no crew.
-                (activePerson == null || (entry is HistoryEntry.RunEntry &&
-                        entry.run.shares(ownerId).any { it.personId == activePerson.id }))
+    val shown = entries.mapNotNull { entry ->
+        if (!entry.matchesJobs(activeJobs) || (range != null && entry.sortTime !in range)) null
+        // Choosing a person shows the runs they worked and the visits they were at. A visit
+        // with several runs keeps just the runs that match.
+        else entry.narrowed(activeTypeIds, standard, activePerson?.id, ownerId)
     }
     // Averages are about runs only; visits that had no run don't count.
     val summary = summarize(
-        shown.filterIsInstance<HistoryEntry.RunEntry>().map { it.run },
+        shown.flatMap { it.shownRuns },
         activePerson?.id,
         ownerId,
         visits.associateBy { it.id }
@@ -256,6 +256,7 @@ fun HistoryScreen(onBack: () -> Unit) {
                         when (entry) {
                             is HistoryEntry.RunEntry -> "run-${entry.run.id}"
                             is HistoryEntry.VisitEntry -> "visit-${entry.visit.id}"
+                            is HistoryEntry.MultiRunVisitEntry -> "multi-visit-${entry.visit.id}"
                         }
                     }
                 ) { entry ->
@@ -271,8 +272,26 @@ fun HistoryScreen(onBack: () -> Unit) {
                             visitWindows = entry.run.visitId?.let { visitWindowTotals[it] } ?: entry.run.windows,
                         )
 
+                        is HistoryEntry.MultiRunVisitEntry -> MultiRunVisitCard(
+                            entry = entry,
+                            peopleNames = if (people.size < 2) emptyList()
+                            else visitPeopleFromRuns(entry.allRuns, ownerId)
+                                .mapNotNull { id -> people.firstOrNull { it.id == id }?.name },
+                            date = dateFormat.format(Date(entry.visit.arrivedAt)),
+                            timeFormat = timeFormat,
+                            visitWindows = visitWindowTotals[entry.visit.id] ?: 0,
+                            onEditVisit = { editingVisit = entry.visit },
+                            onDeleteVisit = { scope.launch { VisitStore.delete(context, entry.visit) } },
+                            onEditRun = { editingRun = it },
+                            onDeleteRun = { run -> scope.launch { RunStore.delete(context, run) } }
+                        )
+
                         is HistoryEntry.VisitEntry -> VisitCard(
                             visit = entry.visit,
+                            // Names are only worth showing once there's more than one person.
+                            peopleNames = if (people.size < 2) emptyList()
+                            else entry.visit.personIdsOr(ownerId)
+                                .mapNotNull { id -> people.firstOrNull { it.id == id }?.name },
                             date = dateFormat.format(Date(entry.visit.arrivedAt)),
                             timeFormat = timeFormat,
                             onEdit = { editingVisit = entry.visit },
@@ -300,6 +319,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     editingVisit?.let { visit ->
         EditVisitDialog(
             visit = visit,
+            showPeople = visit.id !in visitWindowTotals,
             onSave = { updated ->
                 scope.launch { VisitStore.update(context, updated) }
                 editingVisit = null
@@ -601,19 +621,6 @@ private fun RunCard(
     onDelete: () -> Unit,
     visitWindows: Int
 ) {
-    // The estimate covered the full job, so only compare it when everything was done.
-    val diffText = if (run.isPartial || run.plannedMs <= 0L) "" else {
-        val diff = run.actualMs - run.plannedMs
-        " (" + (if (diff >= 0) "+" else "−") + formatClock(abs(diff)) + ")"
-    }
-
-    val interiorText =
-        if (run.interior < run.plannedInterior) "${run.interior} of ${run.plannedInterior} interior"
-        else "${run.interior} interior"
-    val exteriorText =
-        if (run.exterior < run.plannedExterior) "${run.exterior} of ${run.plannedExterior} exterior"
-        else "${run.exterior} exterior"
-
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -644,45 +651,7 @@ private fun RunCard(
                     }
                 }
             }
-            Text(
-                if (run.plannedMs > 0) {
-                    "Estimate ${formatClock(run.plannedMs)} · Actual ${formatClock(run.actualMs)}$diffText"
-                } else {
-                    "Stopwatch · Actual ${formatClock(run.actualMs)}"
-                },
-                style = MaterialTheme.typography.bodyMedium
-            )
-            val pace = run.actualPace?.let { " · %.1f windows/hr".format(it) } ?: ""
-            Text(
-                "$interiorText · $exteriorText$pace",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            val breakdown = Breakdown.decode(run.breakdown)
-            if (breakdown.size > 1) {
-                Text(Breakdown.describe(breakdown), style = MaterialTheme.typography.bodySmall)
-            }
-            val crew = Crew.decode(run.crew)
-            if (crew.size > 1) {
-                crew.forEach { member ->
-                    // Pace is windows over the time they were there.
-                    val presentMs = member.presentMs(run.actualMs)
-                    val pace = if (presentMs > 0 && member.windows > 0)
-                        " · %.1f/hr".format(member.windows * 3_600_000.0 / presentMs)
-                    else ""
-                    val away = buildList {
-                        if (member.startMs > 0) add("from ${formatClock(member.startMs)}")
-                        member.endMs?.let { add("until ${formatClock(it)}") }
-                        member.away.forEach {
-                            add("away ${formatClock(it.fromMs)}–${formatClock(it.toMs)}")
-                        }
-                    }.joinToString(" ")
-                    Text(
-                        "${member.name}: ${member.windows} windows$pace" +
-                                if (away.isNotEmpty()) " ($away)" else "",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
+            RunDetails(run)
             if (visit != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -692,12 +661,171 @@ private fun RunCard(
                     )
                     TextButton(onClick = onEditVisit) { Text("Edit visit") }
                 }
-                val onSite = visit.departedAt?.let { it - visit.arrivedAt }
-                if (onSite != null && onSite > 0 && visitWindows > 0) {
+                OnSitePace(visit, visitWindows)
+            }
+        }
+    }
+}
+
+/** A run's times, windows, types and crew: everything on its card below the title. */
+@Composable
+private fun RunDetails(run: Run) {
+    // The estimate covered the full job, so only compare it when everything was done.
+    val diffText = if (run.isPartial || run.plannedMs <= 0L) "" else {
+        val diff = run.actualMs - run.plannedMs
+        " (" + (if (diff >= 0) "+" else "−") + formatClock(abs(diff)) + ")"
+    }
+
+    val interiorText =
+        if (run.interior < run.plannedInterior) "${run.interior} of ${run.plannedInterior} interior"
+        else "${run.interior} interior"
+    val exteriorText =
+        if (run.exterior < run.plannedExterior) "${run.exterior} of ${run.plannedExterior} exterior"
+        else "${run.exterior} exterior"
+
+    Column {
+        Text(
+            if (run.plannedMs > 0) {
+                "Estimate ${formatClock(run.plannedMs)} · Actual ${formatClock(run.actualMs)}$diffText"
+            } else {
+                "Stopwatch · Actual ${formatClock(run.actualMs)}"
+            },
+            style = MaterialTheme.typography.bodyMedium
+        )
+        val pace = run.actualPace?.let { " · %.1f windows/hr".format(it) } ?: ""
+        Text(
+            "$interiorText · $exteriorText$pace",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        val breakdown = Breakdown.decode(run.breakdown)
+        if (breakdown.size > 1) {
+            Text(Breakdown.describe(breakdown), style = MaterialTheme.typography.bodySmall)
+        }
+        val crew = Crew.decode(run.crew)
+        if (crew.size > 1) {
+            crew.forEach { member ->
+                // Pace is windows over the time they were there.
+                val presentMs = member.presentMs(run.actualMs)
+                val pace = if (presentMs > 0 && member.windows > 0)
+                    " · %.1f/hr".format(member.windows * 3_600_000.0 / presentMs)
+                else ""
+                val away = buildList {
+                    if (member.startMs > 0) add("from ${formatClock(member.startMs)}")
+                    member.endMs?.let { add("until ${formatClock(it)}") }
+                    member.away.forEach {
+                        add("away ${formatClock(it.fromMs)}–${formatClock(it.toMs)}")
+                    }
+                }.joinToString(" ")
+                Text(
+                    "${member.name}: ${member.windows} windows$pace" +
+                            if (away.isNotEmpty()) " ($away)" else "",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+/** Windows per hour of time on site, once the departure is marked. */
+@Composable
+private fun OnSitePace(visit: Visit, visitWindows: Int) {
+    val onSite = visit.departedAt?.let { it - visit.arrivedAt }
+    if (onSite != null && onSite > 0 && visitWindows > 0) {
+        Text(
+            "On-site pace %.1f windows/hr".format(visitWindows * 3_600_000.0 / onSite),
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+/**
+ * A visit with several runs: the visit's times, pace and people once at the top, then a
+ * sub-card per shown run, oldest first. Tinted so it stands apart from single-run cards.
+ */
+@Composable
+private fun MultiRunVisitCard(
+    entry: HistoryEntry.MultiRunVisitEntry,
+    peopleNames: List<String>,
+    date: String,
+    timeFormat: SimpleDateFormat,
+    visitWindows: Int,
+    onEditVisit: () -> Unit,
+    onDeleteVisit: () -> Unit,
+    onEditRun: (Run) -> Unit,
+    onDeleteRun: (Run) -> Unit
+) {
+    val visit = entry.visit
+    val total = entry.allRuns.size
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "On-site pace %.1f windows/hr".format(visitWindows * 3_600_000.0 / onSite),
+                        visit.jobName.ifBlank { "Unnamed job" },
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        if (entry.runs.size == total) "$date · $total runs"
+                        else "$date · ${entry.runs.size} of $total runs shown",
                         style = MaterialTheme.typography.bodySmall
                     )
+                }
+                Row {
+                    IconButton(onClick = onEditVisit) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit visit")
+                    }
+                    // Its runs are kept and go back to being cards of their own.
+                    IconButton(onClick = onDeleteVisit) {
+                        Icon(Icons.Default.Delete, contentDescription = "Delete visit")
+                    }
+                }
+            }
+            Column {
+                Text(visitText(visit, timeFormat), style = MaterialTheme.typography.bodyMedium)
+                OnSitePace(visit, visitWindows)
+                if (peopleNames.isNotEmpty()) {
+                    Text(peopleNames.joinToString(), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            entry.runs.forEach { run ->
+                OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, bottom = 12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    timeFormat.format(Date(run.startedAt)),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                if (run.isPartial) {
+                                    Text(
+                                        "Partial job",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onEditRun(run) }) {
+                                Icon(Icons.Default.Edit, contentDescription = "Edit run")
+                            }
+                            IconButton(onClick = { onDeleteRun(run) }) {
+                                Icon(Icons.Default.Delete, contentDescription = "Delete run")
+                            }
+                        }
+                        RunDetails(run)
+                    }
                 }
             }
         }
@@ -707,6 +835,7 @@ private fun RunCard(
 @Composable
 private fun VisitCard(
     visit: Visit,
+    peopleNames: List<String>,
     date: String,
     timeFormat: SimpleDateFormat,
     onEdit: () -> Unit,
@@ -741,6 +870,9 @@ private fun VisitCard(
                 }
             }
             Text(visitText(visit, timeFormat), style = MaterialTheme.typography.bodyMedium)
+            if (peopleNames.isNotEmpty()) {
+                Text(peopleNames.joinToString(), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }

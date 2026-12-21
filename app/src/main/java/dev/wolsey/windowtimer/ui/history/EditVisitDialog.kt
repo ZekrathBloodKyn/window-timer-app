@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +51,8 @@ fun withTimeOfDay(base: Long, hour: Int, minute: Int): Long =
 fun EditVisitDialog(
     visit: Visit,
     onSave: (Visit) -> Unit,
+    // False for a visit that has runs: their crews say who was there, not the visit.
+    showPeople: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val format = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
@@ -56,6 +60,7 @@ fun EditVisitDialog(
     var name by remember { mutableStateOf(visit.jobName) }
     var arrivedAt by remember { mutableLongStateOf(visit.arrivedAt) }
     var departedAt by remember { mutableStateOf(visit.departedAt) }
+    var peopleIds by remember { mutableStateOf(visit.personIds) }
     var pickingTime by remember { mutableStateOf<PickTarget?>(null) }
     var pickingDate by remember { mutableStateOf<PickTarget?>(null) }
 
@@ -65,7 +70,10 @@ fun EditVisitDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit visit") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40) },
@@ -73,6 +81,16 @@ fun EditVisitDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                // Visits saved before people were recorded show the owner, but keep
+                // nobody saved unless the chips are changed.
+                if (showPeople) {
+                    VisitPeoplePicker(
+                        selected = peopleIds,
+                        onChange = { peopleIds = it },
+                        saveStart = false
+                    )
+                }
 
                 TimeRow(
                     label = "Arrived",
@@ -106,7 +124,10 @@ fun EditVisitDialog(
                         visit.copy(
                             jobName = name.trim(),
                             arrivedAt = arrivedAt,
-                            departedAt = departedAt
+                            departedAt = departedAt,
+                            // Untouched people are saved exactly as they were.
+                            people = if (peopleIds == visit.personIds) visit.people
+                            else Visit.encodePeople(peopleIds)
                         )
                     )
                 }

@@ -22,6 +22,13 @@ interface RunDao {
     @Query("SELECT * FROM runs ORDER BY startedAt DESC")
     fun observeAll(): Flow<List<Run>>
 
+    /** The runs that belong to a visit. */
+    @Query("SELECT * FROM runs WHERE visitId = :visitId")
+    suspend fun forVisit(visitId: Long): List<Run>
+
+    @Query("SELECT * FROM runs WHERE id = :id")
+    suspend fun getById(id: Long): Run?
+
     @Insert
     suspend fun insert(run: Run): Long
 
