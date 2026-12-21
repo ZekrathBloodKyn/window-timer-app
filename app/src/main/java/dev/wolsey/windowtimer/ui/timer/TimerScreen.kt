@@ -61,6 +61,8 @@ import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.JobKind
+import dev.wolsey.windowtimer.data.db.JobNote
+import dev.wolsey.windowtimer.data.store.JobNoteStore
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.TypeStore
@@ -75,6 +77,8 @@ import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.formatCountdown
 import dev.wolsey.windowtimer.timer.interiorMillis
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.ui.jobs.JobNotesSection
+import dev.wolsey.windowtimer.ui.jobs.ReminderPopup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -105,6 +109,8 @@ fun TimerScreen(
     var showFinish by remember { mutableStateOf(false) }
     var finishElapsedMs by remember { mutableLongStateOf(0L) }
     var counterFor by remember { mutableStateOf<Pair<Long, WindowKind>?>(null) }
+    // Reminders waiting for the job that was just picked, shown as a popup.
+    var reminders by remember { mutableStateOf<Pair<String, List<JobNote>>?>(null) }
 
     // Mirrors of the service state, refreshed a few times per second. Compose only
     // redraws for values held in state, so `paused` has to live here too.
@@ -128,6 +134,8 @@ fun TimerScreen(
     val openVisit by remember(jobName) { VisitStore.openVisit(context, jobName) }
         .collectAsState(initial = null)
     val visitTimeFormat = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
+    val savedJobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
+    val existingJob = savedJobs.firstOrNull { it.name.equals(jobName.trim(), ignoreCase = true) }
 
     // Ask for notification permission once (Android 13+).
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -288,10 +296,17 @@ fun TimerScreen(
                         .ifEmpty { listOfNotNull(standard?.let { CountRow(it.id, it.name) }) }
                 )
                 resetChecks()
+                scope.launch {
+                    val waiting = JobNoteStore.pendingReminders(context, job.id)
+                    if (waiting.isNotEmpty()) reminders = job.name to waiting
+                }
             },
             enabled = !running,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Notes and reminders for a job that's already saved.
+        existingJob?.let { JobNotesSection(jobId = it.id, modifier = Modifier.fillMaxWidth()) }
 
         OutlinedTextField(
             value = address,
@@ -390,8 +405,6 @@ fun TimerScreen(
             onCount = { typeId, kind -> counterFor = typeId to kind }
         )
 
-        val savedJobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
-        val existingJob = savedJobs.firstOrNull { it.name.equals(jobName.trim(), ignoreCase = true) }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -634,6 +647,19 @@ fun TimerScreen(
                 if (a.startMs >= NOT_HERE_MS) a.copy(startMs = finishElapsedMs) else a
             },
             elapsedMs = finishElapsedMs,
+        )
+    }
+
+    @Suppress("AssignedValueIsNeverRead")
+    reminders?.let { (name, waiting) ->
+        ReminderPopup(
+            jobName = name,
+            reminders = waiting,
+            onDone = {
+                reminders = null
+                scope.launch { JobNoteStore.markDone(context, waiting) }
+            },
+            onLater = { reminders = null }
         )
     }
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.JobKind
+import dev.wolsey.windowtimer.data.store.JobNoteStore
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.ui.timer.CountRow
@@ -59,7 +60,9 @@ fun JobsScreen(onBack: () -> Unit) {
 
     // A live view of the saved jobs; it updates by itself whenever they change.
     val jobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
+    val notes by remember { JobNoteStore.all(context) }.collectAsState(initial = emptyList())
 
+    var notesFor by remember { mutableStateOf<Job?>(null) }
     var editing by remember { mutableStateOf<Job?>(null) }
     var deleting by remember { mutableStateOf<Job?>(null) }
     var converting by remember { mutableStateOf<Job?>(null) }
@@ -124,6 +127,18 @@ fun JobsScreen(onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
+                                val jobNotes = notes.filter { it.jobId == job.id }
+                                val noteCount = jobNotes.count { !it.isReminder }
+                                val reminderCount = jobNotes.count { it.isReminder && !it.done }
+                                TextButton(onClick = { notesFor = job }) {
+                                    Text(
+                                        when {
+                                            noteCount == 0 && reminderCount == 0 -> "Notes"
+                                            reminderCount == 0 -> "Notes ($noteCount)"
+                                            else -> "Notes ($noteCount) · Reminders ($reminderCount)"
+                                        }
+                                    )
+                                }
                                 if (job.isConstruction) {
                                     TextButton(onClick = { converting = job }) {
                                         Text("Convert to standard")
@@ -162,11 +177,14 @@ fun JobsScreen(onBack: () -> Unit) {
     }
 
     @Suppress("AssignedValueIsNeverRead")
+    notesFor?.let { job -> JobNotesDialog(job = job, onDismiss = { notesFor = null }) }
+
+    @Suppress("AssignedValueIsNeverRead")
     deleting?.let { job ->
         AlertDialog(
             onDismissRequest = { deleting = null },
             title = { Text("Delete \"${job.name}\"?") },
-            text = { Text("Its recorded runs stay in History.") },
+            text = { Text("Its notes and reminders are deleted too. Its recorded runs stay in History.") },
             confirmButton = {
                 TextButton(onClick = {
                     deleting = null

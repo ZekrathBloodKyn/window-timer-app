@@ -1,0 +1,42 @@
+package dev.wolsey.windowtimer.data.store
+
+import android.content.Context
+import dev.wolsey.windowtimer.data.db.AppDatabase
+import dev.wolsey.windowtimer.data.db.JobNote
+import kotlinx.coroutines.flow.Flow
+
+object JobNoteStore {
+
+    /** Every note and reminder, for showing counts per job. */
+    fun all(context: Context): Flow<List<JobNote>> =
+        AppDatabase.get(context).jobNoteDao().observeAll()
+
+    /** A job's notes and reminders, oldest first. Updates by itself when they change. */
+    fun forJob(context: Context, jobId: Long): Flow<List<JobNote>> =
+        AppDatabase.get(context).jobNoteDao().observeForJob(jobId)
+
+    /** The reminders to pop up when this job is picked. */
+    suspend fun pendingReminders(context: Context, jobId: Long): List<JobNote> =
+        AppDatabase.get(context).jobNoteDao().pendingReminders(jobId)
+
+    suspend fun add(context: Context, jobId: Long, text: String, isReminder: Boolean) {
+        AppDatabase.get(context).jobNoteDao().insert(
+            JobNote(
+                jobId = jobId,
+                text = text,
+                createdAt = System.currentTimeMillis(),
+                isReminder = isReminder
+            )
+        )
+    }
+
+    /** Stops these reminders from popping up again. */
+    suspend fun markDone(context: Context, notes: List<JobNote>) {
+        if (notes.isEmpty()) return
+        AppDatabase.get(context).jobNoteDao().markDone(notes.map { it.id })
+    }
+
+    suspend fun delete(context: Context, note: JobNote) {
+        AppDatabase.get(context).jobNoteDao().deleteById(note.id)
+    }
+}

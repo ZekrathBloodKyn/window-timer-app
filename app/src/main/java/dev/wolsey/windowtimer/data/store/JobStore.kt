@@ -55,6 +55,7 @@ object JobStore {
         val db = AppDatabase.get(context)
         db.withTransaction {
             db.jobDao().clearLinksTo(job.id)
+            db.jobNoteDao().deleteForJob(job.id)
             db.jobDao().deleteById(job.id)
         }
     }
