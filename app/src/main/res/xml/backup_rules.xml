@@ -1,13 +1,19 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+   What Auto Backup saves on Android 11 and below. Android 12 and up read
+   data_extraction_rules.xml instead; keep the two files in step.
+
+   Everything is backed up (the database, so a new phone gets the history, and the
+   settings) except:
+   - routing.xml: holds the OpenRouteService API key. It also holds the two route
+     options, which go back to their defaults on a restored phone.
+   - active_run.xml: the run in progress. A restored phone would otherwise offer to
+     resume a run from the old phone.
+
+   Keep migration.xml in: it records that the old data was already imported into the
+   database, and without it the import would run again on top of the restored history.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="sharedpref" path="routing.xml" />
+    <exclude domain="sharedpref" path="active_run.xml" />
 </full-backup-content>
