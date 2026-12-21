@@ -7,7 +7,11 @@ plugins {
 android {
     namespace = "dev.wolsey.windowtimer"
     compileSdk {
-        version = release(37)
+        // 37.2 because Compose 1.13 (BOM 2026.12.00) needs 37.1 or later to compile against.
+        // This only sets which APIs the code can use; targetSdk below is unchanged.
+        version = release(37) {
+            minorApiLevel = 2
+        }
     }
 
     defaultConfig {
