@@ -35,9 +35,9 @@ object PersonStore {
     }
 
     /** Adds or updates a person. Returns false if another person already has that name. */
-    suspend fun save(context: Context, person: Person): Boolean {
+    suspend fun save(context: Context, person: Person): Boolean = outlivingCaller(context) {
         val dao = AppDatabase.get(context).personDao()
-        return try {
+        try {
             if (person.id == 0L) dao.insert(person) else dao.update(person)
             true
         } catch (_: SQLiteConstraintException) {
@@ -45,7 +45,7 @@ object PersonStore {
         }
     }
 
-    suspend fun delete(context: Context, person: Person) {
+    suspend fun delete(context: Context, person: Person): Unit = outlivingCaller(context) {
         AppDatabase.get(context).personDao().deleteById(person.id)
     }
 

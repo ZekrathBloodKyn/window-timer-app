@@ -34,9 +34,9 @@ object TypeStore {
     }
 
     /** Adds or updates a type. Returns false if another type already has that name. */
-    suspend fun save(context: Context, type: WindowType): Boolean {
+    suspend fun save(context: Context, type: WindowType): Boolean = outlivingCaller(context) {
         val dao = AppDatabase.get(context).windowTypeDao()
-        return try {
+        try {
             if (type.id == 0L) dao.insert(type) else dao.update(type)
             true
         } catch (e: SQLiteConstraintException) {
@@ -44,7 +44,7 @@ object TypeStore {
         }
     }
 
-    suspend fun delete(context: Context, type: WindowType) {
+    suspend fun delete(context: Context, type: WindowType): Unit = outlivingCaller(context) {
         AppDatabase.get(context).windowTypeDao().deleteById(type.id)
     }
 }

@@ -20,13 +20,15 @@ object GeoStore {
         AppDatabase.get(context).geoPlaceDao().observeAll()
 
     /** Pins [address] to an exact spot. */
-    suspend fun setManual(context: Context, address: String, point: LatLng) {
+    suspend fun setManual(
+        context: Context, address: String, point: LatLng
+    ): Unit = outlivingCaller(context) {
         AppDatabase.get(context).geoPlaceDao()
             .put(GeoPlace(key(address), point.lat, point.lng, "Set by you", true))
     }
 
     /** Forgets what's stored, so the address is looked up again next time. */
-    suspend fun clear(context: Context, address: String) {
+    suspend fun clear(context: Context, address: String): Unit = outlivingCaller(context) {
         AppDatabase.get(context).geoPlaceDao().delete(key(address))
     }
 

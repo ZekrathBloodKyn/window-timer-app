@@ -167,7 +167,12 @@ these fields, such as per-person reports. The fix then would be join tables
 (`visit_people`, `run_crew`) with foreign keys, moving the data over in a migration.
 
 ### 7. Stop saves being lost when a screen closes
-- [ ] Done (commit: )
+- [x] Done (commit: see "Let saves finish when their screen closes" in git log)
+
+Done the data-layer way from Android's coroutine best practices: the 25 store functions
+that write run in an app-wide scope on `WindowTimerApp`, through `outlivingCaller`, and the
+caller waits for them. A closed screen only stops the waiting. Screens didn't change, and
+reads still stop with their screen. New writes in a store should use `outlivingCaller` too.
 
 **Problem:** History and the dialogs save through `rememberCoroutineScope()`, for
 example `scope.launch { RunStore.update(...) }`. Leaving the screen just as a save

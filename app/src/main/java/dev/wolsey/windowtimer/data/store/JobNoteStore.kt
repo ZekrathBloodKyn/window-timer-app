@@ -19,7 +19,9 @@ object JobNoteStore {
     suspend fun pendingReminders(context: Context, jobId: Long): List<JobNote> =
         AppDatabase.get(context).jobNoteDao().pendingReminders(jobId)
 
-    suspend fun add(context: Context, jobId: Long, text: String, isReminder: Boolean) {
+    suspend fun add(
+        context: Context, jobId: Long, text: String, isReminder: Boolean
+    ): Unit = outlivingCaller(context) {
         AppDatabase.get(context).jobNoteDao().insert(
             JobNote(
                 jobId = jobId,
@@ -31,12 +33,12 @@ object JobNoteStore {
     }
 
     /** Stops these reminders from popping up again. */
-    suspend fun markDone(context: Context, notes: List<JobNote>) {
-        if (notes.isEmpty()) return
+    suspend fun markDone(context: Context, notes: List<JobNote>): Unit = outlivingCaller(context) {
+        if (notes.isEmpty()) return@outlivingCaller
         AppDatabase.get(context).jobNoteDao().markDone(notes.map { it.id })
     }
 
-    suspend fun delete(context: Context, note: JobNote) {
+    suspend fun delete(context: Context, note: JobNote): Unit = outlivingCaller(context) {
         AppDatabase.get(context).jobNoteDao().deleteById(note.id)
     }
 }

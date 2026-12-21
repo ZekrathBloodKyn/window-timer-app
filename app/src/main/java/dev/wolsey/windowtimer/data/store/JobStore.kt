@@ -15,7 +15,7 @@ object JobStore {
         AppDatabase.get(context).jobDao().observeAll()
 
     /** Saves a job. A job with the same name (ignoring case) is replaced. */
-    suspend fun save(context: Context, job: Job) {
+    suspend fun save(context: Context, job: Job): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             val existing = db.jobDao().findByName(job.name)
@@ -34,9 +34,11 @@ object JobStore {
      * the job's recorded runs are moved to the new name in the same step.
      * Returns false, changing nothing, if the new name belongs to a different job.
      */
-    suspend fun update(context: Context, original: Job, updated: Job): Boolean {
+    suspend fun update(
+        context: Context, original: Job, updated: Job
+    ): Boolean = outlivingCaller(context) {
         val db = AppDatabase.get(context)
-        return db.withTransaction {
+        db.withTransaction {
             val clash = db.jobDao().findByName(updated.name)
             if (clash != null && clash.id != original.id) {
                 return@withTransaction false
@@ -51,7 +53,7 @@ object JobStore {
         }
     }
 
-    suspend fun delete(context: Context, job: Job) {
+    suspend fun delete(context: Context, job: Job): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             db.jobDao().clearLinksTo(job.id)
@@ -65,7 +67,7 @@ object JobStore {
      * window counts become Standard counts, with the same numbers. Runs and visits are
      * left alone.
      */
-    suspend fun convertToStandard(context: Context, job: Job) {
+    suspend fun convertToStandard(context: Context, job: Job): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             val current = db.jobDao().findById(job.id) ?: return@withTransaction

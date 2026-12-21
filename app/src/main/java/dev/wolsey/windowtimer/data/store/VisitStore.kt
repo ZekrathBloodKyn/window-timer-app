@@ -18,7 +18,7 @@ object VisitStore {
         AppDatabase.get(context).visitDao().observeOpenVisit(jobName.trim())
 
     /** Adds a visit from the past, linking any unattached runs for that job that started during it. */
-    suspend fun add(context: Context, visit: Visit) {
+    suspend fun add(context: Context, visit: Visit): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             val clean = visit.copy(jobName = visit.jobName.trim())
@@ -47,7 +47,9 @@ object VisitStore {
      * Sets who's at a visit from the crew chips, but only before any run is saved to it;
      * after that its people come from its runs.
      */
-    suspend fun setPeopleIfNoRuns(context: Context, visitId: Long, people: List<Long>) {
+    suspend fun setPeopleIfNoRuns(
+        context: Context, visitId: Long, people: List<Long>
+    ): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             val visit = db.visitDao().getById(visitId) ?: return@withTransaction
@@ -63,7 +65,7 @@ object VisitStore {
         jobName: String,
         people: List<Long>,
         at: Long = System.currentTimeMillis()
-    ) {
+    ): Unit = outlivingCaller(context) {
         AppDatabase.get(context).visitDao().insert(
             Visit(
                 jobName = jobName.trim(),
@@ -78,17 +80,17 @@ object VisitStore {
         context: Context,
         visit: Visit,
         at: Long = System.currentTimeMillis()
-    ) {
+    ): Unit = outlivingCaller(context) {
         AppDatabase.get(context).visitDao().update(visit.copy(departedAt = at))
     }
 
     /** Saves changes to a visit, such as corrected times. It's matched by its id. */
-    suspend fun update(context: Context, visit: Visit) {
+    suspend fun update(context: Context, visit: Visit): Unit = outlivingCaller(context) {
         AppDatabase.get(context).visitDao().update(visit)
     }
 
     /** Deletes a visit. Any runs that belonged to it are kept, just no longer linked. */
-    suspend fun delete(context: Context, visit: Visit) {
+    suspend fun delete(context: Context, visit: Visit): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
             db.runDao().detachFromVisit(visit.id)
