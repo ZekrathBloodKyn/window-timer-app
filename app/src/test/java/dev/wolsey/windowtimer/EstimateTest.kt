@@ -10,11 +10,13 @@ import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.formatCountdown
 import dev.wolsey.windowtimer.timer.formatWindows
 import dev.wolsey.windowtimer.timer.interiorMillis
+import dev.wolsey.windowtimer.timer.markAlertText
 import dev.wolsey.windowtimer.timer.markMillis
 import dev.wolsey.windowtimer.timer.nextStopwatchAlert
 import dev.wolsey.windowtimer.timer.soundStage
 import dev.wolsey.windowtimer.timer.totalMillis
 import dev.wolsey.windowtimer.timer.windowsAtMarks
+import dev.wolsey.windowtimer.timer.windowsText
 import junit.framework.TestCase.assertEquals
 import org.junit.Assert
 import org.junit.Test
@@ -199,5 +201,22 @@ class EstimateTest {
         assertEquals("2.68", formatWindows(2.675))
         assertEquals("10", formatWindows(10.0))
         assertEquals("0", formatWindows(0.0))
+    }
+
+    @Test
+    fun windowsTextUsesTheRightNoun() {
+        assertEquals("1 window", windowsText(1.0))
+        assertEquals("2.5 windows", windowsText(2.5))
+        assertEquals("1.25 windows", windowsText(1.25))
+        assertEquals("1 window", windowsText(1.001))
+    }
+
+    @Test
+    fun markAlertTextAddsWindowsWhenThereAreAny() {
+        val mark = buildMarks(hour, 0L, IntervalPlan(count = 4))[1]
+        assertEquals("50% of estimated time · 10 windows", markAlertText(mark, 10.0))
+        assertEquals("50% of estimated time · 2.33 windows", markAlertText(mark, 7.0 / 3))
+        assertEquals("50% of estimated time", markAlertText(mark, 0.0))
+        assertEquals("50% of estimated time", markAlertText(mark, null))
     }
 }

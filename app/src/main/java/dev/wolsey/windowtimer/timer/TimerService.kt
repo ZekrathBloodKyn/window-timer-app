@@ -376,13 +376,20 @@ class TimerService : Service() {
         if (config.enabled) Alerts.play(this, mark.sound, config)
 
         getSystemService(NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, buildNotification("${mark.label} of estimated time"))
+            .notify(NOTIFICATION_ID, buildNotification(markAlertText(mark, windowsAt(index))))
 
         // The timer keeps running after the last alert as overtime, until Finish or Cancel.
         if (index == marks.lastIndex) {
             handler.postDelayed(overtimeTick, OVERTIME_UPDATE_MS)
         }
     }
+
+    /**
+     * The windows that should be done by mark [index], from the planned counts as they are
+     * now, so counts edited mid-run are used. The same numbers the Timer screen shows.
+     */
+    private fun windowsAt(index: Int): Double? =
+        windowsAtMarks(marks, interiorCount, exteriorCount).getOrNull(index)
 
     /** Saves the run to history, then shuts down. */
     private fun finish(intent: Intent) {

@@ -141,6 +141,21 @@ fun windowsAtMarks(marks: List<Mark>, interior: Int, exterior: Int): List<Double
 fun formatWindows(windows: Double): String =
     BigDecimal.valueOf(windows).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
+/** A window count with its noun, as the Timer screen and the mark alerts show it: "2.5 windows". */
+fun windowsText(windows: Double): String {
+    val count = formatWindows(windows)
+    return "$count window${if (count == "1") "" else "s"}"
+}
+
+/**
+ * The notification text when [mark] goes off, with the windows that should be done by then
+ * when the run has any planned: "50% of estimated time · 10 windows".
+ */
+fun markAlertText(mark: Mark, windows: Double?): String {
+    val base = "${mark.label} of estimated time"
+    return if (windows == null || windows <= 0.0) base else "$base · ${windowsText(windows)}"
+}
+
 /** The last alert of a group is the final sound; the rest spread over early, middle and late. */
 fun soundStage(k: Int, n: Int): Int =
     if (k >= n) 3 else (((k - 1) * 3) / (n - 1)).coerceIn(0, 2)

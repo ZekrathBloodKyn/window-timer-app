@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.sp
 import dev.wolsey.windowtimer.timer.Mark
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.formatCountdown
-import dev.wolsey.windowtimer.timer.formatWindows
+import dev.wolsey.windowtimer.timer.windowsText
 
 // The Timer screen's clock: the estimate, the time, the alert marks and the run buttons.
 // Times are in milliseconds; [elapsed] is how far the run has got, [total] its estimate.
@@ -112,9 +112,8 @@ internal fun MarkList(
                         style = MaterialTheme.typography.titleMedium
                     )
                     windows.getOrNull(index)?.takeIf { canStart }?.let {
-                        val count = formatWindows(it)
                         Text(
-                            text = "  ·  $count window${if (count == "1") "" else "s"}",
+                            text = "  ·  ${windowsText(it)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
