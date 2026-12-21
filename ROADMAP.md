@@ -129,7 +129,7 @@ has moved, and Settings points to account.heigit.org for keys.
 
 ### 4. Split the two biggest screens
 - [x] History split (commit: see "Split the History screen into files" in git log): cards in `HistoryCards.kt`, filters in `HistoryFilters.kt`; `HistoryScreen.kt` is down to 380 lines
-- [ ] Timer split (commit: )
+- [x] Timer split (commit: see "Split the Timer screen into sections" in git log): layout in `TimerSections.kt`, `TimerClock.kt` and `TimerDialogs.kt`; `TimerScreen.kt` keeps the state and the work, down to about 585 lines. Its 14 parameters and the state stay for the ViewModel step.
 
 **Problem:** `ui/history/HistoryScreen.kt` is about 920 lines. `ui/timer/TimerScreen.kt`
 is about 750 lines; its main composable takes 14 parameters and holds about 20 pieces of

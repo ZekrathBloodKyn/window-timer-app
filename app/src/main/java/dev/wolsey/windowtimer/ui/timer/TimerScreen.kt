@@ -10,29 +10,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,16 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import dev.wolsey.windowtimer.alerts.Alerts
 import dev.wolsey.windowtimer.data.Breakdown
@@ -76,7 +55,6 @@ import dev.wolsey.windowtimer.timer.NOT_HERE_MS
 import dev.wolsey.windowtimer.timer.TimerService
 import dev.wolsey.windowtimer.timer.buildMarks
 import dev.wolsey.windowtimer.timer.formatClock
-import dev.wolsey.windowtimer.timer.formatCountdown
 import dev.wolsey.windowtimer.timer.interiorMillis
 import dev.wolsey.windowtimer.timer.totalMillis
 import dev.wolsey.windowtimer.ui.jobs.JobNotesSection
@@ -84,7 +62,6 @@ import dev.wolsey.windowtimer.ui.jobs.ReminderPopup
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -273,49 +250,16 @@ fun TimerScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Window Timer", style = MaterialTheme.typography.headlineMedium)
-            IconButton(onClick = onOpenSettings) {
-                Icon(Icons.Default.Settings, contentDescription = "Settings")
-            }
-        }
+        TimerHeader(onOpenSettings, onOpenJobs, onOpenHistory, onOpenRoute)
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(onClick = onOpenJobs, modifier = Modifier.weight(1f)) {
-                Text("Jobs")
+        ModeChips(
+            isStopwatch = isStopwatch,
+            enabled = !running,
+            onStopwatchChange = {
+                @Suppress("AssignedValueIsNeverRead")
+                stopwatchMode = it
             }
-            OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f)) {
-                Text("History")
-            }
-            OutlinedButton(onClick = onOpenRoute, modifier = Modifier.weight(1f)) {
-                Text("Route")
-            }
-        }
-
-        @Suppress("AssignedValueIsNeverRead")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(
-                selected = !isStopwatch,
-                enabled = !running,
-                onClick = {
-                    stopwatchMode = false
-                },
-                label = { Text("Countdown") }
-            )
-            FilterChip(
-                selected = isStopwatch,
-                enabled = !running,
-                onClick = { stopwatchMode = true },
-                label = { Text("Stopwatch") }
-            )
-        }
+        )
 
         JobNameField(
             name = jobName,
@@ -341,64 +285,28 @@ fun TimerScreen(
         // Notes and reminders for a job that's already saved.
         existingJob?.let { JobNotesSection(jobId = it.id, modifier = Modifier.fillMaxWidth()) }
 
-        OutlinedTextField(
-            value = address,
-            onValueChange = { onAddressChange(it.take(120)) },
-            label = { Text("Address (optional)") },
-            enabled = !running,
-            trailingIcon = if (address.isNotEmpty() && !running) {
-                {
-                    IconButton(onClick = { onAddressChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear address")
-                    }
-                }
-            } else null,
-            maxLines = 2,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            modifier = Modifier.fillMaxWidth()
-        )
+        AddressField(address, onAddressChange, enabled = !running)
 
-        // Arrival / departure for the job name that's entered.
-        val visit = openVisit
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (visit == null) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            // Only people who still exist; the crew can hold someone just deleted.
-                            VisitStore.markArrival(
-                                context, jobName, crewIds.filter { id -> people.any { it.id == id } }
-                            )
-                            Toast.makeText(context, "Arrival marked", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    enabled = jobName.isNotBlank(),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("Mark arrival")
+        VisitRow(
+            visit = openVisit,
+            timeFormat = visitTimeFormat,
+            canArrive = jobName.isNotBlank(),
+            onArrive = {
+                scope.launch {
+                    // Only people who still exist; the crew can hold someone just deleted.
+                    VisitStore.markArrival(
+                        context, jobName, crewIds.filter { id -> people.any { it.id == id } }
+                    )
+                    Toast.makeText(context, "Arrival marked", Toast.LENGTH_SHORT).show()
                 }
-            } else {
-                Text(
-                    text = "Arrived ${visitTimeFormat.format(Date(visit.arrivedAt))}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(
-                    onClick = {
-                        scope.launch {
-                            VisitStore.markDeparture(context, visit)
-                            Toast.makeText(context, "Departure marked", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                ) {
-                    Text("Mark departure")
+            },
+            onDepart = { visit ->
+                scope.launch {
+                    VisitStore.markDeparture(context, visit)
+                    Toast.makeText(context, "Departure marked", Toast.LENGTH_SHORT).show()
                 }
             }
-        }
+        )
 
         // Only shown once there's more than one person to choose from.
         if (people.size > 1) {
@@ -453,28 +361,13 @@ fun TimerScreen(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Construction job", style = MaterialTheme.typography.bodyLarge)
-                if (existingJob != null) {
-                    Text(
-                        "Already saved. Change its kind on the Jobs screen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-            Switch(
-                checked = existingJob?.isConstruction ?: saveAsConstruction,
-                onCheckedChange = { saveAsConstruction = it },
-                enabled = !running && existingJob == null
-            )
-        }
-        OutlinedButton(
-            onClick = {
+        SaveJobSection(
+            existingJob = existingJob,
+            saveAsConstruction = saveAsConstruction,
+            onSaveAsConstructionChange = { saveAsConstruction = it },
+            running = running,
+            canSave = !running && jobName.isNotBlank(),
+            onSave = {
                 val name = jobName.trim()
                 scope.launch {
                     JobStore.save(
@@ -491,174 +384,71 @@ fun TimerScreen(
                     )
                     Toast.makeText(context, "Saved \"$name\"", Toast.LENGTH_SHORT).show()
                 }
-            },
-            enabled = !running && jobName.isNotBlank(),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Save job")
-        }
-
-        Text(
-            text = if (isStopwatch) {
-                "Stopwatch · no estimate. Count windows when you finish."
-            } else if (canStart) {
-                val crewText = if (crew.size > 1) ", ${crew.size} people" else ""
-                "Estimated: ${formatClock(total)}  " +
-                        "($interiorCount interior, $exteriorCount exterior$crewText)"
-            } else "Enter window counts",
-            style = MaterialTheme.typography.bodyLarge
+            }
         )
 
-        val overtime = !isStopwatch && running && elapsed > total
+        EstimateText(isStopwatch, canStart, total, crew.size, interiorCount, exteriorCount)
+        ClockText(isStopwatch, running, paused, canStart, elapsed, total)
+        if (!isStopwatch) MarkList(marks, fired, running, canStart, elapsed)
 
-        Text(
-            text = when {
-                isStopwatch -> formatClock(if (running) elapsed else 0L)
-                overtime -> "+" + formatClock(elapsed - total)
-                running -> formatCountdown(total - elapsed)
-                canStart -> formatClock(total)
-                else -> "--:--"
+        RunButtons(
+            running = running,
+            paused = paused,
+            canStart = canStart,
+            onStart = {
+                PersonStore.saveLastCrew(context, crew.map { it.id })
+
+                // Fix picked clock times against the real start time.
+                val startNow = System.currentTimeMillis()
+                val frozen = presence.mapValues { it.value.resolve(startNow) }
+                val startTotal = totalMillis(counts, types, crew, frozen)
+                val startInterior = interiorMillis(counts, types, crew, frozen)
+                onAvailabilityChange(AvailabilityCodec.encode(frozen))
+
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, TimerService::class.java)
+                        .setAction(TimerService.ACTION_START)
+                        .putExtra(TimerService.EXTRA_TOTAL_MS, startTotal)
+                        .putExtra(TimerService.EXTRA_INTERIOR_MS, startInterior)
+                        .putExtra(TimerService.EXTRA_JOB_NAME, jobName.trim())
+                        .putExtra(TimerService.EXTRA_INTERIOR, interiorCount)
+                        .putExtra(TimerService.EXTRA_EXTERIOR, exteriorCount)
+                        .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(counts))
+                        .putExtra(TimerService.EXTRA_STOPWATCH, isStopwatch)
+                )
             },
-            color = when {
-                overtime -> MaterialTheme.colorScheme.error
-                paused -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                else -> Color.Unspecified
+            onPauseToggle = {
+                val action =
+                    if (paused) TimerService.ACTION_RESUME else TimerService.ACTION_PAUSE
+                context.startService(
+                    Intent(context, TimerService::class.java).setAction(action)
+                )
+                paused = !paused   // the polling loop confirms it a moment later
             },
-            fontSize = 64.sp,
-            fontFamily = FontFamily.Monospace,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            onCancel = { confirmCancel = true },
+            onFinish = {
+                finishElapsedMs = TimerService.elapsedMs()   // time at the moment of the tap
+                showFinish = true
+            }
         )
-
-        if (!isStopwatch) Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            marks.forEachIndexed { index, mark ->
-                val done = fired > index
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "${if (done) "✓" else "·"}  ${mark.label}",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    val markMs = mark.timeMs
-                    val remaining = markMs - elapsed
-
-                    Text(
-                        text = when {
-                            !canStart -> "--:--"
-                            running && remaining >= 0 -> formatCountdown(remaining)
-                            else -> if (!done) formatClock(markMs) else "00:00"
-                        },
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            }
-        }
-
-        if (running) {
-            OutlinedButton(
-                onClick = {
-                    val action =
-                        if (paused) TimerService.ACTION_RESUME else TimerService.ACTION_PAUSE
-                    context.startService(
-                        Intent(context, TimerService::class.java).setAction(action)
-                    )
-                    paused = !paused   // the polling loop confirms it a moment later
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text(if (paused) "Resume" else "Pause", fontSize = 20.sp)
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { confirmCancel = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
-                ) {
-                    Text("Cancel", fontSize = 22.sp)
-                }
-                Button(
-                    onClick = {
-                        finishElapsedMs = TimerService.elapsedMs()   // time at the moment of the tap
-                        showFinish = true
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(64.dp)
-                ) {
-                    Text("Finish", fontSize = 22.sp)
-                }
-            }
-        } else {
-            Button(
-                onClick = {
-                    PersonStore.saveLastCrew(context, crew.map { it.id })
-
-                    // Fix picked clock times against the real start time.
-                    val startNow = System.currentTimeMillis()
-                    val frozen = presence.mapValues { it.value.resolve(startNow) }
-                    val startTotal = totalMillis(counts, types, crew, frozen)
-                    val startInterior = interiorMillis(counts, types, crew, frozen)
-                    onAvailabilityChange(AvailabilityCodec.encode(frozen))
-
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, TimerService::class.java)
-                            .setAction(TimerService.ACTION_START)
-                            .putExtra(TimerService.EXTRA_TOTAL_MS, startTotal)
-                            .putExtra(TimerService.EXTRA_INTERIOR_MS, startInterior)
-                            .putExtra(TimerService.EXTRA_JOB_NAME, jobName.trim())
-                            .putExtra(TimerService.EXTRA_INTERIOR, interiorCount)
-                            .putExtra(TimerService.EXTRA_EXTERIOR, exteriorCount)
-                            .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(counts))
-                            .putExtra(TimerService.EXTRA_STOPWATCH, isStopwatch)
-                    )
-                },
-                enabled = canStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp)
-            ) {
-                Text("Start", fontSize = 22.sp)
-            }
-        }
     }
 
     @Suppress("AssignedValueIsNeverRead")
     if (confirmCancel) {
-        AlertDialog(
-            onDismissRequest = { confirmCancel = false },
-            title = { Text("Discard this run?") },
-            text = { Text("Nothing will be recorded in history.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmCancel = false
-                    context.startService(
-                        Intent(context, TimerService::class.java)
-                            .setAction(TimerService.ACTION_CANCEL)
-                    )
-                    Alerts.stop()
-                    onAvailabilityChange("")
-                    unknownText = ""
-                    Toast.makeText(context, "Run discarded", Toast.LENGTH_SHORT).show()
-                }) { Text("Discard") }
+        DiscardRunDialog(
+            onDiscard = {
+                confirmCancel = false
+                context.startService(
+                    Intent(context, TimerService::class.java)
+                        .setAction(TimerService.ACTION_CANCEL)
+                )
+                Alerts.stop()
+                onAvailabilityChange("")
+                unknownText = ""
+                Toast.makeText(context, "Run discarded", Toast.LENGTH_SHORT).show()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmCancel = false }) { Text("Keep running") }
-            }
+            onKeep = { confirmCancel = false }
         )
     }
 
@@ -745,37 +535,24 @@ fun TimerScreen(
     val lost = interrupted
     if (lost != null && !running) {
         val elapsedNow = remember(lost) { ActiveRun.elapsedNow(context, lost) }
-        val what = if (lost.jobName.isBlank()) "A run" else "The run for ${lost.jobName}"
-        AlertDialog(
-            // A choice has to be made; tapping outside would leave the run in limbo.
-            onDismissRequest = {},
-            title = { Text("Run interrupted") },
-            text = {
-                Text(
-                    "$what was stopped when Android closed the app. " +
-                            if (lost.paused) "It was paused at ${formatClock(elapsedNow)}."
-                            else "It's at ${formatClock(elapsedNow)}, counting the time the " +
-                                    "app was closed."
+        InterruptedRunDialog(
+            jobName = lost.jobName,
+            paused = lost.paused,
+            elapsedMs = elapsedNow,
+            onResume = {
+                interrupted = null
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, TimerService::class.java)
+                        .setAction(TimerService.ACTION_RESTORE)
                 )
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    interrupted = null
-                    ContextCompat.startForegroundService(
-                        context,
-                        Intent(context, TimerService::class.java)
-                            .setAction(TimerService.ACTION_RESTORE)
-                    )
-                }) { Text("Resume") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    interrupted = null
-                    ActiveRun.clear(context)
-                    onAvailabilityChange("")
-                    unknownText = ""
-                    Toast.makeText(context, "Run discarded", Toast.LENGTH_SHORT).show()
-                }) { Text("Discard") }
+            onDiscard = {
+                interrupted = null
+                ActiveRun.clear(context)
+                onAvailabilityChange("")
+                unknownText = ""
+                Toast.makeText(context, "Run discarded", Toast.LENGTH_SHORT).show()
             }
         )
     }
