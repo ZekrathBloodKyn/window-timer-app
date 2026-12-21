@@ -672,6 +672,9 @@ private fun RunCard(
                     val away = buildList {
                         if (member.startMs > 0) add("from ${formatClock(member.startMs)}")
                         member.endMs?.let { add("until ${formatClock(it)}") }
+                        member.away.forEach {
+                            add("away ${formatClock(it.fromMs)}–${formatClock(it.toMs)}")
+                        }
                     }.joinToString(" ")
                     Text(
                         "${member.name}: ${member.windows} windows$pace" +

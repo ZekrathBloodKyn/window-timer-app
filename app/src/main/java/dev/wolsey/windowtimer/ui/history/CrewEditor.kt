@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.CrewMember
+import dev.wolsey.windowtimer.data.Gap
+import dev.wolsey.windowtimer.data.normalized
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.Run
@@ -38,7 +40,7 @@ import java.util.Locale
 
 /**
  * What the Add run and Edit run dialogs are editing: who worked, how many windows of each
- * type each person did, and when anyone arrived late or left early.
+ * type each person did, and when anyone arrived late, stepped away or left early.
  */
 @Stable
 class CrewEditState {
@@ -48,6 +50,7 @@ class CrewEditState {
     val rows = mutableStateMapOf<Long, List<CountRow>>()       // each person's counts
     val starts = mutableStateMapOf<Long, Long>()               // arrival, ms after the run's start
     val ends = mutableStateMapOf<Long, Long>()                 // departure, ms after the run's start
+    val aways = mutableStateMapOf<Long, List<Gap>>()           // times they stepped away and came back
 
     fun crewPeople(): List<Person> = selected.mapNotNull { id -> choices.firstOrNull { it.id == id } }
 
@@ -57,7 +60,8 @@ class CrewEditState {
             p.id, p.name, p.interiorPace, p.exteriorPace,
             rows[p.id].orEmpty().toCounts().filter { it.windows > 0 },
             startMs = starts[p.id] ?: 0L,
-            endMs = ends[p.id]
+            endMs = ends[p.id],
+            away = aways[p.id].orEmpty()
         )
     }
 
@@ -68,6 +72,7 @@ class CrewEditState {
             rows.remove(it)
             starts.remove(it)
             ends.remove(it)
+            aways.remove(it)
         }
         selected = next
     }
@@ -113,6 +118,7 @@ class CrewEditState {
                     rows[it.personId] = it.counts.toRows().ifEmpty { default }
                     if (it.startMs > 0) starts[it.personId] = it.startMs
                     it.endMs?.let { end -> ends[it.personId] = end }
+                    if (it.away.isNotEmpty()) aways[it.personId] = it.away
                 }
             }
             else -> {
@@ -193,6 +199,14 @@ fun CrewEditor(
                         else state.ends[person.id] = offset.coerceAtLeast(60_000L)
                     }
                 )
+                AwayRows(
+                    gaps = state.aways[person.id].orEmpty(),
+                    runStartMs = runStartMs,
+                    onChange = {
+                        if (it.isEmpty()) state.aways.remove(person.id)
+                        else state.aways[person.id] = it
+                    }
+                )
             }
         }
     }
@@ -233,5 +247,66 @@ private fun PresenceTimeRow(
             },
             onDismiss = { picking = false }
         )
+    }
+}
+
+/**
+ * The times one person stepped away and came back. Adding or changing one asks for when they
+ * left and then when they got back.
+ */
+@Composable
+private fun AwayRows(
+    gaps: List<Gap>,
+    runStartMs: Long,
+    onChange: (List<Gap>) -> Unit
+) {
+    val format = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    fun clock(offset: Long) = format.format(Date(runStartMs + offset))
+
+    // Which gap is being picked (-1 for a new one), and the "left" time once it's chosen.
+    var editing by remember { mutableStateOf<Int?>(null) }
+    var pickedFrom by remember { mutableStateOf<Long?>(null) }
+
+    gaps.forEachIndexed { i, gap ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Away: ${clock(gap.fromMs)} – ${clock(gap.toMs)}",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = { editing = i }) { Text("Set") }
+            TextButton(onClick = { onChange(gaps - gap) }) { Text("Remove") }
+        }
+    }
+    TextButton(onClick = { editing = -1 }) { Text("Add time away") }
+
+    @Suppress("AssignedValueIsNeverRead")
+    editing?.let { index ->
+        val current = gaps.getOrNull(index)
+        fun close() { editing = null; pickedFrom = null }
+        val from = pickedFrom
+        if (from == null) {
+            TimePickerDialog(
+                initial = runStartMs + (current?.fromMs ?: 0L),
+                onConfirm = { hour, minute ->
+                    pickedFrom = (withTimeOfDay(runStartMs, hour, minute) - runStartMs)
+                        .coerceAtLeast(0L)
+                },
+                onDismiss = ::close
+            )
+        } else {
+            TimePickerDialog(
+                initial = runStartMs + (current?.toMs ?: (from + 15 * 60_000L)),
+                onConfirm = { hour, minute ->
+                    val to = withTimeOfDay(runStartMs, hour, minute) - runStartMs
+                    // Picked back to front: swap them rather than lose the entry.
+                    val gap = Gap(minOf(from, to), maxOf(from, to))
+                    val rest = if (current != null) gaps - current else gaps
+                    onChange((rest + gap).normalized())
+                    close()
+                },
+                onDismiss = ::close
+            )
+        }
     }
 }

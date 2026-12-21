@@ -51,9 +51,7 @@ fun FinishFlow(
     val who = crew.ifEmpty { listOf(Person("Me", 24, 22, true, 0)) }
     // How long each person actually worked, so the suggested split follows it.
     val present = who.associate { p ->
-        val a = availability[p.id] ?: Availability()
-        val end = (a.endMs ?: elapsedMs).coerceAtMost(elapsedMs)
-        p.id to (end - a.startMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+        p.id to (availability[p.id] ?: Availability()).presentMs(elapsedMs)
     }
     val split = remember(planned, who, present) {
         Crew.split(planned, who, if (availability.isEmpty()) emptyMap() else present)
@@ -66,7 +64,10 @@ fun FinishFlow(
                 person.id, person.name, person.interiorPace, person.exteriorPace,
                 perPerson[p].filter { it.windows > 0 },
                 startMs = (a?.startMs ?: 0L).coerceIn(0L, elapsedMs),
-                endMs = a?.endMs?.takeIf { it < elapsedMs }
+                endMs = a?.endMs?.takeIf { it < elapsedMs },
+                away = a?.away.orEmpty()
+                    .filter { it.fromMs < elapsedMs }
+                    .map { it.copy(toMs = it.toMs.coerceAtMost(elapsedMs)) }
             )
         }
         val done = planned.indices.map { t ->

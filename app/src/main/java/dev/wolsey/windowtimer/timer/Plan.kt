@@ -71,12 +71,13 @@ private fun crewWork(
 }
 
 private fun isFullTime(availability: Map<Long, Availability>) =
-    availability.values.all { it.startMs <= 0L && it.endMs == null }
+    availability.values.all { it.startMs <= 0L && it.endMs == null && it.away.isEmpty() }
 
 /**
  * Milliseconds until [hours] of full-crew work is done, when each person is only working
  * between their start and end. Someone who isn't there adds nothing, so their share of the
- * work waits for them or is picked up more slowly by whoever is left.
+ * work waits for them or is picked up more slowly by whoever is left. Time someone stepped
+ * away counts the same as not being there.
  */
 private fun timeToFinish(
     hours: Double,
@@ -87,14 +88,15 @@ private fun timeToFinish(
     if (remaining <= 0) return 0.0
 
     val points = (listOf(0L) + availability.values.flatMap {
-        listOfNotNull(it.startMs.takeIf { start -> start > 0 }, it.endMs)
-    }).distinct().sorted()
+        listOfNotNull(it.startMs.takeIf { start -> start > 0 }, it.endMs) +
+                it.away.flatMap { g -> listOf(g.fromMs, g.toMs) }
+    }).filter { it >= 0L }.distinct().sorted()
 
     for (i in points.indices) {
         val from = points[i]
         val capacity = share.entries.sumOf { (id, s) ->
             val a = availability[id] ?: Availability()
-            if (from >= a.startMs && (a.endMs == null || from < a.endMs)) s else 0.0
+            if (a.worksAt(from)) s else 0.0
         }
         val next = points.getOrNull(i + 1)
             ?: // Nobody left to work would never finish, so fall back to the full-crew time.

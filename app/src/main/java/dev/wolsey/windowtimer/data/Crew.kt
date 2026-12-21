@@ -16,7 +16,8 @@ data class CrewMember(
     val exteriorPace: Int,
     val counts: List<TypeCount> = emptyList(),   // windows this person actually did
     val startMs: Long = 0L,                      // when they started, from the run's start
-    val endMs: Long? = null                      // when they left; null = stayed to the end
+    val endMs: Long? = null,                     // when they left; null = stayed to the end
+    val away: List<Gap> = emptyList()            // times they stepped away and came back
 ) {
     val interior: Int get() = counts.sumOf { it.interior }
     val exterior: Int get() = counts.sumOf { it.exterior }
@@ -25,7 +26,7 @@ data class CrewMember(
     /** How long they worked, given the run lasted [runMs]. */
     fun presentMs(runMs: Long): Long {
         val end = (endMs ?: runMs).coerceAtMost(runMs)
-        return (end - startMs.coerceAtLeast(0L)).coerceAtLeast(0L)
+        return workedMs(startMs.coerceAtLeast(0L), end, away)
     }
 }
 
@@ -44,6 +45,11 @@ object Crew {
                 .put("counts", JSONArray(Breakdown.encode(m.counts).ifEmpty { "[]" }))
             if (m.startMs > 0) o.put("s", m.startMs)
             m.endMs?.let { o.put("e", it) }
+            if (m.away.isNotEmpty()) {
+                o.put("a", JSONArray().apply {
+                    m.away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) }
+                })
+            }
             array.put(o)
         }
         return array.toString()
@@ -62,7 +68,13 @@ object Crew {
                     exteriorPace = o.getInt("ep"),
                     counts = Breakdown.decode(o.optJSONArray("counts")?.toString().orEmpty()),
                     startMs = o.optLong("s", 0L),
-                    endMs = if (o.has("e")) o.getLong("e") else null
+                    endMs = if (o.has("e")) o.getLong("e") else null,
+                    away = o.optJSONArray("a")?.let { a ->
+                        List(a.length()) { j ->
+                            val g = a.getJSONArray(j)
+                            Gap(g.getLong(0), g.getLong(1))
+                        }
+                    }.orEmpty()
                 )
             }
         } catch (_: JSONException) {

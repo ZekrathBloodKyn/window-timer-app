@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -123,7 +124,7 @@ private fun PersonTimesDialog(
     var picking by remember { mutableStateOf<Pick?>(null) }
 
     val arrivalInFuture = running && (availability.notHere || availability.startMs > elapsedMs)
-    val hasLeft = running && availability.endMs != null && availability.endMs <= elapsedMs
+    val hasLeft = running && availability.isOut(elapsedMs)
     val hasLeaveTime = availability.endMs != null || availability.endAt != null
 
     AlertDialog(
@@ -225,7 +226,7 @@ private fun PersonTimesDialog(
                     Text(
                         when {
                             leavesAt == null -> "Stays to the end"
-                            hasLeft -> "Left at ${clock(leavesAt)}"
+                            hasLeft -> "Left at ${clock(leavesAt)}, not back yet"
                             else -> "Until ${clock(leavesAt)}"
                         },
                         style = MaterialTheme.typography.bodyMedium
@@ -256,15 +257,13 @@ private fun PersonTimesDialog(
                             }
                         }
                         if (hasLeft) {
+                            TextButton(onClick = { onChange(availability.cameBack(elapsedMs)) }) {
+                                Text("Back now")
+                            }
                             TextButton(onClick = {
-                                onChange(
-                                    availability.copy(
-                                        endMs = null,
-                                        endAt = null
-                                    )
-                                )
+                                onChange(availability.copy(endMs = null, endAt = null))
                             }) {
-                                Text("Back")
+                                Text("Never left")
                             }
                         } else if (hasLeaveTime) {
                             TextButton(onClick = {
@@ -277,6 +276,25 @@ private fun PersonTimesDialog(
                             }) {
                                 Text("Clear")
                             }
+                        }
+                    }
+                }
+
+                if (availability.away.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text("Time away", style = MaterialTheme.typography.titleSmall)
+                    val now = System.currentTimeMillis()
+                    availability.away.forEach { gap ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${clock(now + gap.fromMs - elapsedMs)} – " +
+                                        clock(now + gap.toMs - elapsedMs),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                onChange(availability.copy(away = availability.away - gap))
+                            }) { Text("Remove") }
                         }
                     }
                 }
@@ -350,7 +368,7 @@ fun LiveTimes(
         people.forEach { person ->
             val a = of(person)
             val arrived = running && !a.notHere && a.startMs in 1..elapsedMs
-            val left = running && a.endMs != null && a.endMs <= elapsedMs
+            val left = running && a.isOut(elapsedMs)
             val canLeave = (a.endMs != null || a.endAt != null) || staying > 1
 
             Text(person.name, style = MaterialTheme.typography.titleSmall)
@@ -374,20 +392,37 @@ fun LiveTimes(
                         Text(if (arrived) "Arrived ${clock(a.startMs)}" else "Arrived")
                     }
                 }
-                OutlinedButton(
-                    enabled = running && !left && canLeave,
-                    onClick = {
-                        onChange(
-                            availability + (person.id to a.copy(
-                                endMs = elapsedMs.coerceAtLeast(1L), endAt = null
-                            ))
-                        )
+                if (left) {
+                    // Out right now: they can come back, as many times as needed.
+                    Button(onClick = {
+                        onChange(availability + (person.id to a.cameBack(elapsedMs)))
+                    }) {
+                        Text("Back")
                     }
-                ) {
-                    Text(if (left) "Left ${clock(a.endMs)}" else "Left")
+                } else {
+                    OutlinedButton(
+                        enabled = running && canLeave,
+                        onClick = {
+                            onChange(
+                                availability + (person.id to a.copy(
+                                    endMs = elapsedMs.coerceAtLeast(1L), endAt = null
+                                ))
+                            )
+                        }
+                    ) {
+                        Text("Left")
+                    }
                 }
             }
             when {
+                left -> Text(
+                    "Out since ${clock(a.endMs!!)}" + awaySummary(a),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                running && a.away.isNotEmpty() -> Text(
+                    "Away " + awaySummary(a).removePrefix(" · away "),
+                    style = MaterialTheme.typography.bodySmall
+                )
                 !running -> Text(
                     "The buttons work once the timer is running.",
                     style = MaterialTheme.typography.bodySmall
@@ -399,4 +434,11 @@ fun LiveTimes(
             }
         }
     }
+}
+/** " · away 2 times, 25 min", or nothing if they haven't stepped away and come back. */
+private fun awaySummary(a: Availability): String {
+    if (a.away.isEmpty()) return ""
+    val minutes = a.away.sumOf { it.toMs - it.fromMs } / 60_000L
+    val times = if (a.away.size == 1) "once" else "${a.away.size} times"
+    return " · away $times, $minutes min"
 }

@@ -3,6 +3,9 @@ package dev.wolsey.windowtimer
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.CrewMember
+import dev.wolsey.windowtimer.data.Gap
+import dev.wolsey.windowtimer.data.normalized
+import dev.wolsey.windowtimer.data.workedMs
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.TypePace
@@ -654,6 +657,70 @@ class PlanAndBreakdownTest {
             mapOf(2L to Availability(startMs = 1_800_000L, endMs = null)),
             AvailabilityCodec.decode("2:1800000:")
         )
+    }
+
+    @Test
+    fun steppingAwayAndComingBackLengthensTheEstimate() {
+        val counts = listOf(TypeCount(1, "Standard", 48, 0))      // 1 hour for the pair together
+        val crew = listOf(pairA, pairB)
+        // B is out from 10 to 40 min: A does 15 min of work alone in that half hour, so it
+        // takes 15 min longer than with both there throughout.
+        val once = mapOf(2L to Availability(away = listOf(Gap(10 * 60_000L, 40 * 60_000L))))
+        assertEquals(hour + 15 * 60_000L, totalMillis(counts, standardOnly, crew, once))
+
+        // Two 10-minute absences cost the same as one 20-minute one.
+        val twice = mapOf(2L to Availability(away = listOf(
+            Gap(5 * 60_000L, 15 * 60_000L), Gap(25 * 60_000L, 35 * 60_000L)
+        )))
+        val single = mapOf(2L to Availability(away = listOf(Gap(5 * 60_000L, 25 * 60_000L))))
+        assertEquals(
+            totalMillis(counts, standardOnly, crew, single),
+            totalMillis(counts, standardOnly, crew, twice)
+        )
+    }
+
+    @Test
+    fun comingBackTurnsTheLeaveIntoAGap() {
+        val out = Availability(endMs = 10 * 60_000L)
+        assertTrue(out.isOut(20 * 60_000L))
+        val back = out.cameBack(20 * 60_000L)
+        assertEquals(null, back.endMs)
+        assertEquals(listOf(Gap(10 * 60_000L, 20 * 60_000L)), back.away)
+
+        // Out and back a second time keeps both gaps.
+        val again = back.copy(endMs = 30 * 60_000L).cameBack(45 * 60_000L)
+        assertEquals(2, again.away.size)
+        assertEquals(hour - 25 * 60_000L, again.presentMs(hour))
+        assertFalse(again.worksAt(35 * 60_000L))
+        assertTrue(again.worksAt(50 * 60_000L))
+
+        // A leave undone within seconds leaves no gap behind.
+        assertEquals(emptyList<Gap>(), Availability(endMs = 1_000L).cameBack(5_000L).away)
+    }
+
+    @Test
+    fun timeAwaySurvivesEncodingAndCountsAgainstPace() {
+        val map = mapOf(2L to Availability(
+            startMs = 60_000L, endMs = 3_000_000L,
+            away = listOf(Gap(600_000L, 900_000L), Gap(1_200_000L, 1_500_000L))
+        ))
+        assertEquals(map, AvailabilityCodec.decode(AvailabilityCodec.encode(map)))
+        // The six-part format from before gaps still reads.
+        assertEquals(mapOf(3L to Availability(joining = true)), AvailabilityCodec.decode("3:0::::1"))
+
+        val member = CrewMember(
+            2, "Sam", 18, 16, listOf(TypeCount(1, "Standard", 5, 0)),
+            away = listOf(Gap(600_000L, 1_200_000L), Gap(1_800_000L, 2_400_000L))
+        )
+        assertEquals(listOf(member), Crew.decode(Crew.encode(listOf(member))))
+        assertEquals(hour - 20 * 60_000L, member.presentMs(hour))
+    }
+
+    @Test
+    fun overlappingGapsAreOnlyCountedOnce() {
+        val gaps = listOf(Gap(20L, 40L), Gap(0L, 10L), Gap(30L, 50L), Gap(60L, 60L))
+        assertEquals(listOf(Gap(0L, 10L), Gap(20L, 50L)), gaps.normalized())
+        assertEquals(60L, workedMs(0L, 100L, gaps))
     }
 
     @Test
