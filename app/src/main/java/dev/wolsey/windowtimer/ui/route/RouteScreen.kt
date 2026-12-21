@@ -215,26 +215,18 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
             val fromShop = state.fromShop
             val addresses = state.mapsAddresses
 
-            Row {
-                OutlinedButton(
-                    onClick = viewModel::clearRoute,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(56.dp)
-                ) {
-                    Text("Clear route", fontSize = 18.sp)
-                }
-                Button(
-                    onClick = {
-                        openInMaps(context, addresses, origin = state.navTarget(shopAddress).takeIf { fromShop })
-                    },
-                    enabled = addresses.size <= MAX_STOPS,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                ) {
-                    Text("Open route in Maps", fontSize = 18.sp)
-                }
+            // Full width each, one above the other: side by side, the Maps button left no room
+            // for Clear route, and halves would wrap the labels at this size.
+            Button(
+                onClick = {
+                    openInMaps(context, addresses, origin = state.navTarget(shopAddress).takeIf { fromShop })
+                },
+                enabled = addresses.size <= MAX_STOPS,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Text("Open route in Maps", fontSize = 18.sp)
             }
 
             Text(
@@ -242,6 +234,15 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
                 else "Starts from your current location and ends at the last stop.",
                 style = MaterialTheme.typography.bodySmall
             )
+
+            OutlinedButton(
+                onClick = viewModel::clearRoute,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+            ) {
+                Text("Clear route", fontSize = 18.sp)
+            }
         }
 
         Text("Add a job", style = MaterialTheme.typography.titleMedium)
