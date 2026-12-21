@@ -19,14 +19,17 @@ class RoutingException(message: String) : Exception(message)
 
 /** Talks to OpenRouteService: finds addresses on the map and works out driving times. */
 object OrsClient {
-    private const val BASE = "https://api.openrouteservice.org"
+    // HeiGIT retired api.openrouteservice.org on 2026-11-24 (it now answers 410 Gone).
+    // Keys from the old address work here unchanged.
+    private const val GEOCODE = "https://api.heigit.org/pelias/v1"
+    private const val MATRIX = "https://api.heigit.org/openrouteservice/v2/matrix"
     private const val UNREACHABLE = 1.0e9
 
     /** Where an address is, or null if it can't be found. [near] helps pick the right match. */
     suspend fun geocode(key: String, address: String, near: LatLng?): Found? =
         withContext(Dispatchers.IO) {
             val url = buildString {
-                append(BASE).append("/geocode/search?api_key=").append(encode(key))
+                append(GEOCODE).append("/search?api_key=").append(encode(key))
                 append("&text=").append(encode(address))
                 append("&size=1&boundary.country=US")
                 if (near != null) append("&focus.point.lat=${near.lat}&focus.point.lon=${near.lng}")
@@ -54,7 +57,7 @@ object OrsClient {
                 .put("metrics", JSONArray().put("duration"))
                 .toString()
 
-            val rows = parse { JSONObject(send("$BASE/v2/matrix/driving-car", key, body)).getJSONArray("durations") }
+            val rows = parse { JSONObject(send("$MATRIX/driving-car", key, body)).getJSONArray("durations") }
             parse {
                 Array(rows.length()) { i ->
                     val row = rows.getJSONArray(i)
@@ -88,6 +91,9 @@ object OrsClient {
                 200 -> return connection.inputStream.bufferedReader().use { it.readText() }
                 401, 403 -> throw RoutingException("OpenRouteService didn't accept the API key. Check it in Settings.")
                 429 -> throw RoutingException("Routing limit reached for now. Try again later.")
+                404, 410 -> throw RoutingException(
+                    "The routing service has moved (code $code). This version of the app needs updating."
+                )
                 else -> throw RoutingException("The routing service had a problem (code $code).")
             }
         } catch (e: IOException) {

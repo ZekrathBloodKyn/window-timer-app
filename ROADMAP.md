@@ -109,6 +109,20 @@ old one. Write the rules in both files:
 **Done when:** the rules are written on purpose, and `adb shell bmgr backupnow` followed
 by a restore brings back the history but not the key.
 
+### 3a. Move routing to the new HeiGIT address
+- [x] Code changed (commit: see "Move routing to the new HeiGIT address" in git log)
+- [ ] Tried with a real key on the phone
+
+**Problem:** Ordering stops failed with "The routing service had a problem (code 410)".
+HeiGIT retired `api.openrouteservice.org` on 2026-11-24 in favour of `api.heigit.org`
+([announcement](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912)).
+Existing keys work on the new address.
+
+**Fix:** geocoding now calls `api.heigit.org/pelias/v1/search` and driving times
+`api.heigit.org/openrouteservice/v2/matrix/driving-car`. Both were checked without a key
+(they answer 401/403, where a made-up path gives 404). A 404 or 410 now says the service
+has moved, and Settings points to account.heigit.org for keys.
+
 ---
 
 ## When next working in that area

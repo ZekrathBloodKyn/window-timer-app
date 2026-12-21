@@ -25,7 +25,7 @@ fun RoutingSection() {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Routing", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Ordering stops uses OpenRouteService, which is free. Get a key at openrouteservice.org " +
+            "Ordering stops uses OpenRouteService, which is free. Get a key at account.heigit.org " +
                     "(sign up, then request a token) and paste it here. Addresses are sent to " +
                     "that service to find them on the map and work out driving times.",
             style = MaterialTheme.typography.bodySmall
