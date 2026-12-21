@@ -17,8 +17,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +66,7 @@ fun JobsScreen(onBack: () -> Unit) {
     val notes by remember { JobNoteStore.all(context) }.collectAsState(initial = emptyList())
 
     var notesFor by remember { mutableStateOf<Job?>(null) }
+    var search by rememberSaveable { mutableStateOf("") }
     var editing by remember { mutableStateOf<Job?>(null) }
     var deleting by remember { mutableStateOf<Job?>(null) }
     var converting by remember { mutableStateOf<Job?>(null) }
@@ -86,14 +90,38 @@ fun JobsScreen(onBack: () -> Unit) {
             Text("Jobs", style = MaterialTheme.typography.headlineMedium)
         }
 
+        // Matches the name or the address, ignoring case.
+        val query = search.trim()
+        val shownJobs = if (query.isEmpty()) jobs else jobs.filter {
+            it.name.contains(query, ignoreCase = true) || it.address.contains(query, ignoreCase = true)
+        }
+
         if (jobs.isEmpty()) {
             Text("No saved jobs yet. Save one from the timer screen.")
         } else {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it.take(40) },
+                placeholder = { Text("Search jobs") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = if (search.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { search = "" }) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (shownJobs.isEmpty()) {
+                Text("No jobs match \"$query\".")
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(jobs, key = { it.id }) { job ->
+                items(shownJobs, key = { it.id }) { job ->
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.padding(

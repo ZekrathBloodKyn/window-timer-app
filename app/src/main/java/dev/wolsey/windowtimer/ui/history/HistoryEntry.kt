@@ -40,9 +40,9 @@ fun entryJobNames(entries: List<HistoryEntry>): List<String> =
         .distinctBy { it.lowercase() }
         .sortedBy { it.lowercase() }
 
-/** True when the entry belongs to the chosen job; a null filter means all jobs. */
-fun HistoryEntry.matches(filter: String?): Boolean =
-    filter == null || jobName.trim().equals(filter, ignoreCase = true)
+/** True when the entry belongs to one of the chosen jobs; none chosen means all jobs. */
+fun HistoryEntry.matchesJobs(jobs: Collection<String>): Boolean =
+    jobs.isEmpty() || jobs.any { jobName.trim().equals(it, ignoreCase = true) }
 
 /** The types this run actually did windows of. Runs saved before types existed count as Standard. */
 private fun Run.doneTypeIds(standard: WindowType?): Set<Long> =

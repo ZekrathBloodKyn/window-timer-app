@@ -4,15 +4,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
@@ -25,6 +29,8 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -75,8 +81,8 @@ fun HistoryScreen(onBack: () -> Unit) {
     val dateFormat = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
-    // null = all jobs; "" = entries saved without a name.
-    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    // The jobs to show; empty = all jobs. "" stands for entries saved without a name.
+    var jobFilter by rememberSaveable { mutableStateOf(arrayOf<String>()) }
     var presetName by rememberSaveable { mutableStateOf(TimeFramePreset.LAST_30.name) }
     var customFrom by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
     var customTo by rememberSaveable { mutableLongStateOf(System.currentTimeMillis()) }
@@ -94,8 +100,9 @@ fun HistoryScreen(onBack: () -> Unit) {
 
     val entries = remember(runs, visits) { buildEntries(runs, visits) }
     val names = entryJobNames(entries)
-    // If the last entry of the chosen job is gone, fall back to all jobs.
-    val activeFilter = filter?.takeIf { f -> names.any { it.equals(f, ignoreCase = true) } }
+    // Jobs whose last entry is gone drop out; if none are left, that means all jobs.
+    val activeJobs = jobFilter.mapNotNull { f -> names.firstOrNull { it.equals(f, ignoreCase = true) } }
+        .distinctBy { it.lowercase() }
     val standard = types.firstOrNull { it.isStandard }
     val typeOptions = remember(runs, types) { runTypes(runs, types) }
     // Types no run has any more drop out; if none are left, that means all types.
@@ -114,7 +121,7 @@ fun HistoryScreen(onBack: () -> Unit) {
     }
 
     val shown = entries.filter { entry ->
-        entry.matches(activeFilter) &&
+        entry.matchesJobs(activeJobs) &&
                 entry.matchesTypes(activeTypeIds, standard) &&
                 (range == null || entry.sortTime in range) &&
                 // Choosing a person shows only the runs they worked; visits have no crew.
@@ -176,10 +183,10 @@ fun HistoryScreen(onBack: () -> Unit) {
         } else {
             JobFilter(
                 names = names,
-                selected = activeFilter,
-                onSelect = {
+                selected = activeJobs,
+                onChange = {
                     @Suppress("AssignedValueIsNeverRead")
-                    filter = it
+                    jobFilter = it.toTypedArray()
                 }
             )
 
@@ -350,40 +357,95 @@ private fun visitText(visit: Visit, timeFormat: SimpleDateFormat): String {
     return "On site $arrived – ${timeFormat.format(Date(departed))} ($length)"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Picks any number of jobs; none picked means all jobs. Typing narrows the list, and the
+ * menu stays open so several can be ticked. The picked jobs show as chips underneath.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun JobFilter(names: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+private fun JobFilter(names: List<String>, selected: List<String>, onChange: (List<String>) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    val label = when {
-        selected == null -> "All jobs"
-        selected.isBlank() -> "Unnamed job"
-        else -> selected
-    }
+    var query by remember { mutableStateOf("") }
+    val matches = if (query.isBlank()) names
+    else names.filter { it.ifBlank { "Unnamed job" }.contains(query.trim(), ignoreCase = true) }
+    fun isPicked(name: String) = selected.any { it.equals(name, ignoreCase = true) }
 
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = {
-        @Suppress("AssignedValueIsNeverRead")
-        expanded = it
-    }) {
-        OutlinedTextField(
-            value = label,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Job") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text("All jobs") },
-                onClick = { onSelect(null); expanded = false }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = {
+            @Suppress("AssignedValueIsNeverRead")
+            expanded = it
+        }) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = {
+                    query = it.take(40)
+                    expanded = true
+                },
+                label = { Text("Jobs") },
+                placeholder = {
+                    Text(if (selected.isEmpty()) "All jobs" else "Search to add a job")
+                },
+                singleLine = true,
+                trailingIcon = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
             )
-            names.forEach { name ->
-                DropdownMenuItem(
-                    text = { Text(name.ifBlank { "Unnamed job" }) },
-                    onClick = { onSelect(name); expanded = false }
-                )
+            ExposedDropdownMenu(
+                expanded = expanded,
+                onDismissRequest = {
+                    expanded = false
+                    query = ""
+                }
+            ) {
+                matches.forEach { name ->
+                    val picked = isPicked(name)
+                    DropdownMenuItem(
+                        text = { Text(name.ifBlank { "Unnamed job" }) },
+                        leadingIcon = { Checkbox(checked = picked, onCheckedChange = null) },
+                        onClick = {
+                            onChange(
+                                if (picked) selected.filterNot { it.equals(name, ignoreCase = true) }
+                                else selected + name
+                            )
+                        }
+                    )
+                }
+                if (matches.isEmpty()) {
+                    DropdownMenuItem(text = { Text("No matching jobs") }, onClick = {}, enabled = false)
+                }
+            }
+        }
+
+        if (selected.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                selected.forEach { name ->
+                    val shown = name.ifBlank { "Unnamed job" }
+                    InputChip(
+                        selected = true,
+                        onClick = { onChange(selected - name) },
+                        label = { Text(shown) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Remove $shown",
+                                modifier = Modifier.size(InputChipDefaults.IconSize)
+                            )
+                        }
+                    )
+                }
+                if (selected.size > 1) {
+                    TextButton(onClick = { onChange(emptyList()) }) { Text("Clear") }
+                }
             }
         }
     }
