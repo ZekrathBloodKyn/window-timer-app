@@ -26,11 +26,10 @@ import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.alerts.AlertConfig
 import dev.wolsey.windowtimer.alerts.AlertSettings
 import dev.wolsey.windowtimer.alerts.Alerts
-import kotlinx.coroutines.Dispatchers
+import dev.wolsey.windowtimer.ui.saveThenToast
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @Composable
@@ -49,19 +48,15 @@ fun AlertEditor(index: Int, config: AlertConfig, onChange: (AlertConfig) -> Unit
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                // Copying the file can take a moment, so keep it off the UI thread.
-                val name = withContext(Dispatchers.IO) {
-                    AlertSettings.importSound(context, index, uri)
-                }
-                if (name != null) {
-                    onChange(config.copy(customName = name))
-                } else {
-                    Toast.makeText(
-                        context,
-                        "Couldn't use that file (must be audio, under 10 MB)",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+                // The copy, its name and any error toast finish even if Settings closes;
+                // this screen only shows the new name if it's still open.
+                val name = context.saveThenToast(
+                    messageFor = {
+                        if (it == null) "Couldn't use that file (must be audio, under 10 MB)" else null
+                    },
+                    length = Toast.LENGTH_LONG
+                ) { AlertSettings.useSoundFile(context, index, uri) }
+                if (name != null) onChange(config.copy(customName = name))
             }
         }
     }

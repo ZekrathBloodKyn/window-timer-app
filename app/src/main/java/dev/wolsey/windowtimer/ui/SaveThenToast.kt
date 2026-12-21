@@ -4,6 +4,7 @@ import android.content.Context
 import android.widget.Toast
 import dev.wolsey.windowtimer.WindowTimerApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -20,4 +21,24 @@ fun Context.saveThenToast(message: String, save: suspend () -> Unit) {
             Toast.makeText(app, message, Toast.LENGTH_SHORT).show()
         }
     }
+}
+
+/**
+ * Like [saveThenToast], for a save whose message depends on how it went: [messageFor] picks
+ * the toast from the result, or null for none. The caller gets the result if it's still
+ * waiting, to update its own screen; the save and its toast finish either way.
+ */
+suspend fun <T> Context.saveThenToast(
+    messageFor: (T) -> String?,
+    length: Int = Toast.LENGTH_SHORT,
+    save: suspend () -> T
+): T {
+    val app = applicationContext as WindowTimerApp
+    return app.scope.async {
+        val result = save()
+        messageFor(result)?.let { message ->
+            withContext(Dispatchers.Main) { Toast.makeText(app, message, length).show() }
+        }
+        result
+    }.await()
 }

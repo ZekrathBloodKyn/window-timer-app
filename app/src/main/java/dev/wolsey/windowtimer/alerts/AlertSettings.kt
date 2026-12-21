@@ -5,6 +5,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.content.edit
+import dev.wolsey.windowtimer.data.store.outlivingCaller
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Sound settings for one quarter mark. */
@@ -127,6 +130,22 @@ object AlertSettings {
             return null
         }
     }
+
+    /**
+     * Makes the picked file [index]'s alert sound: copies it in with [importSound], then records
+     * its name, as one step that finishes even if the screen that started it closes. Returns
+     * the name, or null, changing nothing that's recorded, if the file can't be used.
+     */
+    suspend fun useSoundFile(context: Context, index: Int, uri: Uri): String? =
+        outlivingCaller(context) {
+            // Copying the file can take a moment, so keep it off the UI thread.
+            withContext(Dispatchers.IO) { importSound(context, index, uri) }
+                ?.also { name ->
+                    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+                        putString("q${index}_custom", name)
+                    }
+                }
+        }
 
     /** Removes a quarter's imported sound file. */
     fun deleteSound(context: Context, index: Int) {

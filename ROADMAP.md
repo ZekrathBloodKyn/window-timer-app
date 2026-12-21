@@ -175,6 +175,8 @@ caller waits for them. A closed screen only stops the waiting. Screens didn't ch
 reads still stop with their screen. New writes in a store should use `outlivingCaller` too.
 A save that ends in a toast uses `saveThenToast` (in `ui/SaveThenToast.kt`), which runs both
 in the app-wide scope, so the toast still shows after the screen closes.
+Its other form picks the toast from the save's result, as the alert sound import does
+(`AlertSettings.useSoundFile`, which copies the file and records its name in one step).
 
 **Problem:** History and the dialogs save through `rememberCoroutineScope()`, for
 example `scope.launch { RunStore.update(...) }`. Leaving the screen just as a save
