@@ -199,7 +199,20 @@ Dispatchers.IO)` on an `Application` class, or in a ViewModel scope after #4.
 - Set up release signing, with the keystore kept out of git.
 
 ### 9. Version bumps
-- [ ] Done (commit: )
+- [x] Done (commits: 18568b4, 3063a2e, 332c51d)
+
+Done 2026-12-21 in three steps, each built, unit-tested and linted on its own:
+Gradle and the Android Gradle plugin; Kotlin 2.5.0 with KSP 2.3.16 (Room's generated
+code and the saved schemas came out the same); then the libraries. Two changes were
+needed beyond the version numbers:
+- Compose 1.13 (BOM 2026.12.00) needs compileSdk 37.1 or later, so compileSdk is now
+  37.2. targetSdk is still 37.
+- Material 3 1.5 hides the old `ExposedDropdownMenu` member; `HistoryFilters.kt` and
+  `JobNameField.kt` now import the extension version.
+
+The upgrade test passed on the emulator (3 tests), and the job name, Jobs and Time frame
+dropdowns were checked there. The serialization pin stays: Lifecycle 2.11.1 still brings
+in 1.7.3. Lint now shows only that pin's warning.
 
 Lint's 8 warnings at the review:
 
