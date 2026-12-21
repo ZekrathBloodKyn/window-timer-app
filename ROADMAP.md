@@ -75,7 +75,25 @@ An upgrade that breaks crashes the app on start for anyone with existing data.
 **Done when:** the test passes on a device or emulator.
 
 ### 3. Decide what gets backed up
-- [ ] Done (commit: )
+- [x] Done (commit: see "Keep the routing key and the run in progress out of backups" in git log)
+
+Everything is backed up except `routing.xml` and `active_run.xml`, the same for cloud
+backup and device transfer. The two route options live in `routing.xml` too, so they
+go back to their defaults on a restored phone. `migration.xml` must stay in: without
+it the old-data import would run again on top of the restored history.
+
+Tested on the `wt_api37` emulator (Android 17, plain AOSP) on 2026-12-21 with the local
+backup service: the backup held the database, `shop.xml` and `migration.xml`; a
+reinstall restored the job, run and shop address, with no key, no offer to resume, and
+no duplicated history. A throwaway build that kept `routing.xml` in the device-transfer
+rules backed it up only in transfer mode, which shows each section is read.
+`backup_rules.xml` (Android 11 and below) was not tested on a device.
+
+**Testing it again:** `adb shell bmgr enable true`, open the app so it isn't in the
+stopped state (a stopped app gets "Backup is not allowed"), then
+`adb shell bmgr backupnow dev.wolsey.windowtimer`. Reinstalling restores it. For
+device transfer first run
+`adb shell settings put secure backup_local_transport_parameters is_device_transfer=true`.
 
 **Problem:** `res/xml/backup_rules.xml` and `res/xml/data_extraction_rules.xml` are
 still Android Studio's commented-out templates, with `allowBackup="true"`. So Android
