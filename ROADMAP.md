@@ -111,7 +111,7 @@ by a restore brings back the history but not the key.
 
 ### 3a. Move routing to the new HeiGIT address
 - [x] Code changed (commit: see "Move routing to the new HeiGIT address" in git log)
-- [ ] Tried with a real key on the phone
+- [x] Tried with a real key on the phone (2026-12-21: ordering stops worked)
 
 **Problem:** Ordering stops failed with "The routing service had a problem (code 410)".
 HeiGIT retired `api.openrouteservice.org` on 2026-11-24 in favour of `api.heigit.org`
