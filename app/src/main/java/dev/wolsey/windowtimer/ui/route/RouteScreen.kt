@@ -32,121 +32,35 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import dev.wolsey.windowtimer.data.RoutingSettings
-import dev.wolsey.windowtimer.data.ShopSettings
-import dev.wolsey.windowtimer.data.routing.LatLng
-import dev.wolsey.windowtimer.data.routing.RoutePlanner
-import dev.wolsey.windowtimer.data.routing.RoutingException
-import dev.wolsey.windowtimer.data.store.GeoStore
-import dev.wolsey.windowtimer.data.store.JobStore
-import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.roundToInt
 
-/** Maps links take one destination plus up to 9 waypoints. */
-private const val MAX_STOPS = 10
-
+/**
+ * Today's stops, in driving order, ready to open in Maps. Its state and the planning are in
+ * [RouteViewModel]; this draws them, opens Maps, and keeps only which location is being set.
+ */
 @Composable
-fun RouteScreen(onBack: () -> Unit) {
+fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    // A live view of the saved jobs; it updates by itself whenever they change.
-    val jobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
-
-    // The route is a list of job names, kept in order and across rotation.
-    val route = rememberSaveable(
-        saver = listSaver(
-            save = { it.toList() },
-            restore = { it.toMutableStateList() }
-        )
-    ) { mutableStateListOf<String>() }
-
-    val shopAddress = remember { ShopSettings.load(context) }
-
-    // NEW: ordering options and the state of the last plan.
-    var autoOrder by remember { mutableStateOf(RoutingSettings.autoOrder(context)) }
-    var returnToShop by remember { mutableStateOf(RoutingSettings.returnToShop(context)) }
-    var planning by remember { mutableStateOf(false) }
-    var planMessage by remember { mutableStateOf<String?>(null) }
-    var driveSeconds by remember { mutableStateOf<Double?>(null) }
-    var unplaced by remember { mutableStateOf<List<String>>(emptyList()) }
-    val places by remember { GeoStore.places(context) }.collectAsState(initial = emptyList())
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val jobs = state.jobs
+    val stops = state.stops
+    val shopAddress = state.shopAddress
+    val autoOrder = state.autoOrder
+    val returnToShop = state.returnToShop
+    val search = state.search
     var fixing by remember { mutableStateOf<String?>(null) }   // address being checked
-    var refresh by remember { mutableIntStateOf(0) }           // bump to plan the route again
-    var search by rememberSaveable { mutableStateOf("") }      // narrows the "Add a job" list
-
-
-    // Positions in `route` of the stops that still exist. A renamed or deleted job leaves a
-    // stale name behind, so button actions must use the route position, not the list position.
-    val stopIndices = route.indices.filter { i ->
-        jobs.any { it.name.equals(route[i], ignoreCase = true) }
-    }
-    val stops = stopIndices.map { i -> jobs.first { it.name.equals(route[i], ignoreCase = true) } }
-    val available = jobs.filter { job ->
-        job.address.isNotBlank() && route.none { it.equals(job.name, ignoreCase = true) }
-    }
-    val withoutAddress = jobs.filter { it.address.isBlank() }
-
-    fun placeFor(address: String) = places.firstOrNull { it.address == GeoStore.key(address) }
-
-    // A spot you set yourself is what Maps navigates to, not the address text.
-    fun navTarget(address: String): String =
-        placeFor(address)?.takeIf { it.manual }?.let { "${it.lat},${it.lng}" } ?: address
-
-    val shopPoint = placeFor(shopAddress)?.let { LatLng(it.lat, it.lng) }
-
-    // NEW: puts the stops in driving order and rewrites the route.
-    suspend fun orderStops() {
-        if (stops.size < 2) {
-            driveSeconds = null
-            unplaced = emptyList()
-            return
-        }
-        planning = true
-        planMessage = null
-        try {
-            val result = RoutePlanner.plan(context, shopAddress, stops, returnToShop)
-            val ordered = (result.ordered + result.unplaced).map { it.name }
-            // Stale names stay out; the route becomes exactly the planned order.
-            route.clear()
-            route.addAll(ordered)
-            driveSeconds = result.driveSeconds
-            unplaced = result.unplaced.map { it.name }
-        } catch (e: RoutingException) {
-            planMessage = e.message
-            driveSeconds = null
-        } finally {
-            planning = false
-        }
-    }
-
-    // NEW: re-order by itself when the set of stops, their addresses or the options change.
-    // Putting the stops in a different order doesn't change the key, so this can't loop.
-    val stopKey = stops.map { it.name.lowercase() + "|" + it.address.trim().lowercase() }.sorted()
-    // Spots you set yourself change the route too; automatic lookups don't, or planning
-    // would trigger itself.
-    val manualKey = places.filter { it.manual }.map { "${it.address}|${it.lat}|${it.lng}" }.sorted()
-    LaunchedEffect(stopKey, returnToShop, autoOrder, manualKey, refresh) {
-        if (autoOrder) orderStops()
-    }
 
     Column(
         modifier = Modifier
@@ -176,7 +90,7 @@ fun RouteScreen(onBack: () -> Unit) {
         if (shopAddress.isNotBlank()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    when (val shop = placeFor(shopAddress)) {
+                    when (val shop = state.placeFor(shopAddress)) {
                         null -> "Shop location not looked up yet"
                         else -> if (shop.manual) "Shop: location set by you"
                         else "Shop found: ${shop.label.ifBlank { "%.4f, %.4f".format(shop.lat, shop.lng) }}"
@@ -190,25 +104,19 @@ fun RouteScreen(onBack: () -> Unit) {
 
         Text("Today's stops", style = MaterialTheme.typography.titleMedium)
 
-        // NEW: ordering options.
+        // Ordering options.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Order stops automatically", modifier = Modifier.weight(1f))
             Switch(
                 checked = autoOrder,
-                onCheckedChange = {
-                    autoOrder = it
-                    RoutingSettings.saveAutoOrder(context, it)
-                }
+                onCheckedChange = viewModel::setAutoOrder
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("End back at the shop", modifier = Modifier.weight(1f))
             Switch(
                 checked = returnToShop,
-                onCheckedChange = {
-                    returnToShop = it
-                    RoutingSettings.saveReturnToShop(context, it)
-                }
+                onCheckedChange = viewModel::setReturnToShop
             )
         }
 
@@ -229,7 +137,7 @@ fun RouteScreen(onBack: () -> Unit) {
                         ) {
                             Text(job.name, style = MaterialTheme.typography.titleMedium)
                             Text(job.address, style = MaterialTheme.typography.bodySmall)
-                            placeFor(job.address)?.let { place ->
+                            state.placeFor(job.address)?.let { place ->
                                 Text(
                                     if (place.manual) "Location set by you"
                                     else "Found: ${place.label.ifBlank { "%.4f, %.4f".format(place.lat, place.lng) }}",
@@ -238,7 +146,7 @@ fun RouteScreen(onBack: () -> Unit) {
                             }
                             Row {
                                 TextButton(
-                                    onClick = { openInMaps(context, navTarget(job.address)) },
+                                    onClick = { openInMaps(context, state.navTarget(job.address)) },
                                     enabled = job.address.isNotBlank()
                                 ) { Text("Navigate") }
                                 TextButton(
@@ -247,55 +155,51 @@ fun RouteScreen(onBack: () -> Unit) {
                                 ) { Text("Location") }
                             }
                         }
-                        // NEW: with automatic ordering the app decides the order, so the
+                        // With automatic ordering the app decides the order, so the
                         // manual arrows only show when it's off.
                         if (!autoOrder) {
                             IconButton(
                                 enabled = index > 0,
-                                onClick = {
-                                    route.add(stopIndices[index - 1], route.removeAt(stopIndices[index]))
-                                }
+                                onClick = { viewModel.moveUp(index) }
                             ) {
                                 Icon(Icons.Default.KeyboardArrowUp, contentDescription = "Move up")
                             }
                             IconButton(
                                 enabled = index < stops.lastIndex,
-                                onClick = {
-                                    route.add(stopIndices[index + 1], route.removeAt(stopIndices[index]))
-                                }
+                                onClick = { viewModel.moveDown(index) }
                             ) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Move down")
                             }
                         }
-                        IconButton(onClick = { route.removeAt(stopIndices[index]) }) {
+                        IconButton(onClick = { viewModel.removeStop(index) }) {
                             Icon(Icons.Default.Close, contentDescription = "Remove from route")
                         }
                     }
                 }
             }
 
-            // NEW: what the last plan found.
-            if (planning) Text("Planning route…", style = MaterialTheme.typography.bodySmall)
-            planMessage?.let {
+            // What the last plan found.
+            if (state.plan.planning) Text("Planning route…", style = MaterialTheme.typography.bodySmall)
+            state.plan.message?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
-            driveSeconds?.let {
+            state.plan.driveSeconds?.let {
                 Text(
                     "Driving time about ${formatDrive(it)}" +
                             if (returnToShop) " (round trip from the shop)" else " (from the shop)",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
-            if (unplaced.isNotEmpty()) {
+            if (state.plan.unplaced.isNotEmpty()) {
                 Text(
-                    "Couldn't find on the map, so left at the end: ${unplaced.joinToString()}",
+                    "Couldn't find on the map, so left at the end: ${state.plan.unplaced.joinToString()}",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
             if (!autoOrder) {
                 OutlinedButton(
-                    onClick = { scope.launch { orderStops() } },
-                    enabled = !planning && stops.size > 1,
+                    onClick = viewModel::orderNow,
+                    enabled = !state.plan.planning && stops.size > 1,
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Order stops now") }
             }
@@ -307,14 +211,13 @@ fun RouteScreen(onBack: () -> Unit) {
                 )
             }
 
-            // NEW: after a plan, Maps starts from the shop and can finish there.
-            val fromShop = driveSeconds != null && shopAddress.isNotBlank()
-            val addresses = stops.map { navTarget(it.address) } +
-                    if (fromShop && returnToShop) listOf(navTarget(shopAddress)) else emptyList()
+            // After a plan, Maps starts from the shop and can finish there.
+            val fromShop = state.fromShop
+            val addresses = state.mapsAddresses
 
             Row {
                 OutlinedButton(
-                    onClick = { route.clear() },
+                    onClick = viewModel::clearRoute,
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp)
@@ -323,7 +226,7 @@ fun RouteScreen(onBack: () -> Unit) {
                 }
                 Button(
                     onClick = {
-                        openInMaps(context, addresses, origin = navTarget(shopAddress).takeIf { fromShop })
+                        openInMaps(context, addresses, origin = state.navTarget(shopAddress).takeIf { fromShop })
                     },
                     enabled = addresses.size <= MAX_STOPS,
                     modifier = Modifier
@@ -343,13 +246,9 @@ fun RouteScreen(onBack: () -> Unit) {
 
         Text("Add a job", style = MaterialTheme.typography.titleMedium)
 
-        // Matches the name or the address, ignoring case.
-        val query = search.trim()
-        val shownAvailable = if (query.isEmpty()) available else available.filter {
-            it.name.contains(query, ignoreCase = true) || it.address.contains(query, ignoreCase = true)
-        }
+        val shownAvailable = state.shownAvailable
 
-        if (available.isEmpty()) {
+        if (state.available.isEmpty()) {
             Text(
                 if (jobs.isEmpty()) "No saved jobs yet."
                 else "Every job with an address is already on the route."
@@ -357,12 +256,12 @@ fun RouteScreen(onBack: () -> Unit) {
         } else {
             OutlinedTextField(
                 value = search,
-                onValueChange = { search = it.take(40) },
+                onValueChange = viewModel::setSearch,
                 placeholder = { Text("Search jobs") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = if (search.isNotEmpty()) {
                     {
-                        IconButton(onClick = { search = "" }) {
+                        IconButton(onClick = { viewModel.setSearch("") }) {
                             Icon(Icons.Default.Close, contentDescription = "Clear search")
                         }
                     }
@@ -371,7 +270,7 @@ fun RouteScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             if (shownAvailable.isEmpty()) {
-                Text("No jobs match \"$query\".")
+                Text("No jobs match \"${search.trim()}\".")
             }
             shownAvailable.forEach { job ->
                 Row(
@@ -396,15 +295,15 @@ fun RouteScreen(onBack: () -> Unit) {
                                 .padding(vertical = 6.dp)
                         )
                     }
-                    OutlinedButton(onClick = { route.add(job.name) }) { Text("Add") }
+                    OutlinedButton(onClick = { viewModel.addStop(job.name) }) { Text("Add") }
                 }
             }
         }
 
-        if (withoutAddress.isNotEmpty()) {
+        if (state.withoutAddress.isNotEmpty()) {
             Text(
                 "No address (add one on the timer screen and save the job again): " +
-                        withoutAddress.joinToString { it.name },
+                        state.withoutAddress.joinToString { it.name },
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -414,9 +313,9 @@ fun RouteScreen(onBack: () -> Unit) {
                 title = if (address == shopAddress) "Shop location"
                 else jobs.firstOrNull { it.address == address }?.name ?: "Location",
                 address = address,
-                place = placeFor(address),
-                near = if (address == shopAddress) null else shopPoint,
-                onChanged = { refresh++ },
+                place = state.placeFor(address),
+                near = if (address == shopAddress) null else state.shopPoint,
+                onChanged = viewModel::onLocationChanged,
                 onDismiss = { fixing = null }
             )
         }
