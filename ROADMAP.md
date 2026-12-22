@@ -170,8 +170,12 @@ unit-tested.
   location dialog and the alert editor no longer read or save data themselves; each
   screen's ViewModel supplies it. Only UI work is left in the screens: opening Maps or
   another app, and the keep-screen-on and permission requests.
-- [ ] Later, if wanted: Compose 1.13 marks value-based `TextField` deprecated in favor of
-  `TextFieldState`. It still works; moving over is a separate change across every field.
+- [x] Deprecations (commit: see "Use the state-based Slider"): the build's only
+  deprecation warning was the value-based `Slider`, now replaced. The text fields aren't
+  deprecated: Compose 1.13 deprecates the low-level value-based `BasicTextField`, but
+  Material 3 1.5's `OutlinedTextField`, which every field here uses, isn't. Moving them to
+  `TextFieldState` would be a big change for no fix, so not now; revisit if Material
+  deprecates them.
 
 ### 5. Split the unit tests by area
 - [x] Done (commit: see "Split the unit tests by area" in git log): `EstimateTest`, `BreakdownTest`, `CrewTest`, `StatsTest`, `HistoryTest` and `RoutingTest`, with shared fixtures in the `TestData` object. The same 64 tests run and pass.
