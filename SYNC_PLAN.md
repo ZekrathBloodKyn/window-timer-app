@@ -12,11 +12,14 @@ Claude Code reads this file before each step.
   started the session (or an admin) can cancel it.
 - No push notifications. Phones on a job watch the session through the timer service, which
   keeps running while the phone is locked.
-- Paces are editable only by the person they belong to, or an admin.
-- The server runs on the homelab, using PocketBase.
+- **Paces:** an admin sets the expected (default) paces, which are the window types' paces.
+  Each user sets their own paces and nobody else's. An admin sets the paces of a person with
+  no account.
+- The server runs on the homelab, using PocketBase. Phones can reach it over Tailscale,
+  WireGuard or public HTTPS.
 
-Items marked **(default)** below are choices made in review that haven't been confirmed.
-Change them here before the step that uses them.
+Items marked **(deferred)** are left open on purpose. Bring them up with the user when the
+step that needs them starts.
 
 ## Principles
 
@@ -52,10 +55,19 @@ PocketBase in Docker.
   starts; read its changelog first). PocketBase isn't at 1.0 yet and has changed migrations,
   hooks and rule syntax between versions. Upgrade on purpose: read the changelog, test on a
   copy of the data, then bump.
-- **How phones reach it (default): Tailscale.** Nothing is exposed to the internet and there
-  is no public login page to attack. If a crew phone can't run Tailscale, switch to public
-  HTTPS through Caddy on the lab's domain, with the admin UI (`/_/`) blocked except from the
-  LAN.
+- **Caddy in front, HTTPS on every route.** PocketBase listens only inside Docker. Caddy
+  serves it on one hostname (for example `timer.<lab domain>`) with a certificate from the
+  DNS challenge, so the same name and certificate work on all three routes and port 80
+  needn't be open. Android blocks plain HTTP by default; keep it that way.
+- **Three ways in, all to the same hostname:**
+  - **Tailscale:** the server is on the tailnet. Tailscale DNS (split DNS) points the
+    hostname at its tailnet address.
+  - **WireGuard:** run by the lab (router or its own container; outside this plan). The
+    WireGuard DNS setting points the hostname at the server's WireGuard address.
+  - **Public HTTPS:** a public DNS record and port 443 forwarded to Caddy.
+- **The admin UI (`/_/`) is only reachable from the LAN, the tailnet (`100.64.0.0/10`) and
+  the WireGuard subnet.** Caddy blocks it on the public route.
+- Public HTTPS can be switched off by closing the forwarded port. Nothing else changes.
 - Data on a named volume. The server can be rebuilt from the repo: collections and rules
   come from migration files in `server/pb_migrations/`, hooks from `server/pb_hooks/`.
 - **Accounts:** public sign-up is off. An admin creates accounts.
@@ -71,9 +83,11 @@ PocketBase in Docker.
 ### Users and roles
 
 - `users` (auth collection) with a `role` field: `admin` or `member`.
-- Each `people` record can point at a user (`user`). A person's paces are editable only by
-  that user or an admin.
-- Window type paces are admin-only **(default)**.
+- Each `people` record can point at a user (`user`).
+- **A person's paces** (interior, exterior and per window type) can be changed only by:
+  - the linked user, if the person has one
+  - an admin, if the person has no linked user (someone without the app)
+- **Window type paces** are the expected (default) paces and can be changed only by an admin.
 
 ### Fields on every shared collection
 
@@ -111,20 +125,27 @@ list and back.
 
 - Every shared collection: list, view, create and update for any signed-in user. No API
   delete (deletes are the `deleted` flag).
-- `people`: changes to paces only by the linked user or an admin, for example
-  `@request.auth.role = "admin" || user = @request.auth.id ||
+- `people`: paces can be changed only by the linked user, or by an admin when there is no
+  linked user. For example:
+  `(user != "" && user = @request.auth.id) || (user = "" && @request.auth.role = "admin") ||
   (@request.body.interiorPace:isset = false && @request.body.exteriorPace:isset = false &&
   @request.body.typePaces:isset = false)`.
+  - Changing `user` (linking a person to an account) is admin-only.
 - `window_types`: changes to paces only by an admin, written the same way.
 - Paces copied into a run's crew are a record of that run and can be edited by anyone who
-  can edit the run **(default)**.
+  can edit the run.
 - `sessions`: see step 4.
 
 ### Server tests
 
 A script in `server/tests/` that starts a throwaway PocketBase with the migrations and
-checks each rule with a member, the linked member and an admin. It covers pace edits,
-cancelling a session, a stale write refused, and one active session at a time.
+checks each rule with a member, the linked member and an admin. It covers:
+- pace edits: your own allowed; someone else's refused; an admin on a linked person refused;
+  an admin on an unlinked person allowed; window type paces admin-only
+- cancelling a session
+- a stale write refused
+- one active session at a time
+It also checks the admin UI is refused on the public route.
 
 ## Step 2: shareable data (Room version 13)
 
@@ -248,7 +269,11 @@ Merging two people keeps the server's paces.
 
 ### Sign-in and storage
 
-- A sign-in section in Settings with the server address, email and password, plus sign out.
+- A sign-in section in Settings with email, password, sign out, and **server addresses**: one
+  or more (for example the public address and a VPN-only one). Sync tries the one that last
+  worked first, then the others in order. With one hostname on every route, one address is
+  enough.
+- HTTPS only: the app refuses an `http://` address.
 - Token refresh is handled in one place.
 - A 401 response pauses sync and shows "Sign in again" instead of retrying.
 - The token is kept in DataStore in the app's private storage, encrypted with a key from the
@@ -257,7 +282,8 @@ Merging two people keeps the server's paces.
 
 ### Rules on the phone
 
-- Hide pace edit controls the signed-in user can't use.
+- Show pace edit controls only where the server would allow them: your own person, window
+  types for an admin, and people with no account for an admin.
 - Settings are never synced.
 
 ### Tests
@@ -308,10 +334,9 @@ Merging two people keeps the server's paces.
   saves the run and the `finished` status in one batch request. The other phones see
   `finished`, stop their timers and get the run in the next pull.
 - **Server unreachable at start:** the phone runs a local-only timer as it does today. On
-  reconnect:
-  - If no session started meanwhile, it uploads its timer as the session.
-  - If one did, it stays a separate solo run, and the phone says another session is running
-    and offers to join it **(default)**.
+  reconnect, if no session started meanwhile, it uploads its timer as the session.
+  - **(deferred)** What happens when another session started meanwhile. Decide with the
+    user at the start of step 4.
 - **Losing the connection mid-session:** the phone keeps timing from its last known state
   and applies the session's changes when it reconnects.
 
@@ -337,13 +362,16 @@ Merging two people keeps the server's paces.
 
 > Read SYNC_PLAN.md. Do step 1 only. Create a `server/` folder with:
 >
-> - a `docker-compose.yml` for a pinned PocketBase version (tell me which and why)
+> - a `docker-compose.yml` for a pinned PocketBase version (tell me which and why) and Caddy
+> - a `Caddyfile` with the DNS-challenge certificate and the admin UI limited to the LAN,
+>   tailnet and WireGuard subnet
 > - `pb_migrations/` for the settings, the users `role` field, and every collection with its
 >   shared fields, unique names, rules and the `sessions` index
 > - `pb_hooks/` for `/api/time`, the latest-edit check and the session hooks
 > - the rule tests in `server/tests/`
 > - a README covering starting it, creating the first admin and member accounts, Tailscale
->   access, backups and restore, and upgrading PocketBase
+>   setup for each route (Tailscale, WireGuard, public HTTPS), backups and restore, and
+>   upgrading PocketBase
 >
 > Don't touch the Android app.
 
@@ -370,7 +398,8 @@ Merging two people keeps the server's paces.
 
 ## Prompt: step 4 (synced timer)
 
-> Read SYNC_PLAN.md. Do step 4 only. Connect the timer service to `sessions`: clock offset,
+> Read SYNC_PLAN.md. Do step 4 only. First settle the deferred offline-start question with
+> me. Then connect the timer service to `sessions`: clock offset,
 > join, the realtime connection with polling fallback, version checks, finishing as one run,
 > and offline start. Add the JVM tests, then go over the two-device check with me before
 > running it.
