@@ -9,6 +9,7 @@ import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.db.VisitPerson
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.visitPeopleFromRuns
 import dev.wolsey.windowtimer.ui.history.HistoryEntry
@@ -20,10 +21,10 @@ import dev.wolsey.windowtimer.ui.history.matchesTypes
 import dev.wolsey.windowtimer.ui.history.narrowed
 import dev.wolsey.windowtimer.ui.history.runTypes
 import dev.wolsey.windowtimer.ui.history.timeRangeFor
-import junit.framework.TestCase.assertEquals
-import org.junit.Test
 import java.time.DayOfWeek
 import java.time.ZoneOffset
+import junit.framework.TestCase.assertEquals
+import org.junit.Test
 
 /** History entries, grouping visits, and the filters. */
 class HistoryTest {
@@ -84,13 +85,13 @@ class HistoryTest {
         val crewed = HistoryEntry.RunEntry(
             Run(jobName = "Crew", startedAt = 0L, plannedMs = 0L, actualMs = 60_000L,
                 interior = 5, exterior = 5,
-                crew = Crew.encode(listOf(CrewMember(2L, "Sam", 24, 22, listOf(TypeCount(1L, "Standard", 5, 5)))))),
+                crew = listOf(CrewMember(2L, "Sam", 24, 22, listOf(TypeCount(1L, "Standard", 5, 5))))),
             null
         )
         // Saved before visits recorded people: counts as the owner's.
         val oldVisit = HistoryEntry.VisitEntry(Visit(jobName = "Old", arrivedAt = 0L))
         val pairVisit = HistoryEntry.VisitEntry(
-            Visit(jobName = "Pair", arrivedAt = 0L, people = Visit.encodePeople(listOf(2L, 3L)))
+            Visit(jobName = "Pair", arrivedAt = 0L, people = Visit.peopleOf(listOf(2L, 3L)))
         )
 
         fun shown(personId: Long?) = listOf(solo, crewed, oldVisit, pairVisit)
@@ -101,7 +102,11 @@ class HistoryTest {
         assertEquals(listOf("Crew", "Pair"), shown(2L))
         assertEquals(listOf("Pair"), shown(3L))
         assertEquals(emptyList<String>(), shown(4L))
-        assertEquals(listOf(2L, 3L), Visit(jobName = "", arrivedAt = 0L, people = "2,3,x").personIds)
+        // Someone since deleted is kept without a link: not counted as anyone, nor as the owner.
+        val gone = Visit(jobName = "", arrivedAt = 0L, people = listOf(VisitPerson(2L, "Sam"), VisitPerson(null, "Old")))
+        assertEquals(listOf(2L), gone.personIdsOr(ownerId))
+        assertEquals(emptyList<Long>(), gone.copy(people = listOf(VisitPerson(null, "Old"))).personIdsOr(ownerId))
+        assertEquals(listOf(ownerId), gone.copy(people = emptyList()).personIdsOr(ownerId))
     }
 
     @Test
@@ -111,7 +116,7 @@ class HistoryTest {
         fun run(startedAt: Long, vararg ids: Long) = Run(
             jobName = "Job", startedAt = startedAt, plannedMs = 0L, actualMs = 60_000L,
             interior = 1, exterior = 1,
-            crew = if (ids.isEmpty()) "" else Crew.encode(ids.map { member(it) })
+            crew = ids.map { member(it) }
         )
 
         // One run: exactly its crew.
@@ -159,9 +164,7 @@ class HistoryTest {
         fun run(id: Long, vararg crew: Long) = Run(
             jobName = "Job", startedAt = id, plannedMs = 0L, actualMs = 60_000L,
             interior = 5, exterior = 5, visitId = 1L, id = id,
-            crew = if (crew.isEmpty()) "" else Crew.encode(crew.map {
-                CrewMember(it, "P$it", 24, 22, listOf(TypeCount(1L, "Standard", 5, 5)))
-            })
+            crew = crew.map { CrewMember(it, "P$it", 24, 22, listOf(TypeCount(1L, "Standard", 5, 5))) }
         )
         val entry = HistoryEntry.MultiRunVisitEntry(
             Visit(jobName = "Job", arrivedAt = 0L, id = 1L),

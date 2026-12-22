@@ -34,7 +34,7 @@ object LegacyImport {
             val db = AppDatabase.get(context)
             db.withTransaction {
                 db.jobDao().insertAll(jobs)
-                db.runDao().insertAll(runs)
+                db.runDao().insertAll(runs.map { it.toRow() })   // old runs have no crew
             }
 
             flags.edit { putBoolean(FLAG_KEY, true) }

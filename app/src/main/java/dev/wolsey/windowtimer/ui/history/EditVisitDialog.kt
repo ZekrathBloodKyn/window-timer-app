@@ -130,7 +130,7 @@ fun EditVisitDialog(
                             departedAt = departedAt,
                             // Untouched people are saved exactly as they were.
                             people = if (peopleIds == visit.personIds) visit.people
-                            else Visit.encodePeople(peopleIds)
+                            else Visit.peopleOf(peopleIds)
                         )
                     )
                 }

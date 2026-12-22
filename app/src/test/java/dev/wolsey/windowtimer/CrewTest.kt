@@ -12,6 +12,7 @@ import dev.wolsey.windowtimer.data.TypePace
 import dev.wolsey.windowtimer.data.TypePaces
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.Run
+import dev.wolsey.windowtimer.data.db.RunCrewRow
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.normalized
 import dev.wolsey.windowtimer.data.paceFor
@@ -192,7 +193,7 @@ class CrewTest {
         )
         val run = Run(
             jobName = "A", startedAt = 0L, plannedMs = hour, actualMs = hour,
-            interior = 25, exterior = 0, crew = Crew.encode(members)
+            interior = 25, exterior = 0, crew = members
         )
         // Sam did 5 windows in the 30 minutes they were there: 10 an hour
         assertEquals(10.0, summarize(listOf(run), 2L, 1)!!.overallPace!!, 0.001)
@@ -306,5 +307,21 @@ class CrewTest {
 
         val map = mapOf(3L to Availability(joining = true))
         assertEquals(map, AvailabilityCodec.decode(AvailabilityCodec.encode(map)))
+    }
+
+    @Test
+    fun aCrewMemberSurvivesItsDatabaseRow() {
+        val member = CrewMember(
+            2, "Sam", 18, 16, listOf(TypeCount(1, "Standard", 5, 0)),
+            startMs = 60_000L, endMs = 3_000_000L, away = listOf(Gap(600_000L, 1_200_000L))
+        )
+        val row = RunCrewRow.of(runId = 7, position = 1, member = member, personId = 2).copy(id = 40)
+        assertEquals(member, row.toMember())
+
+        // Someone deleted since keeps everything but the link, and gets a stand-in id below zero.
+        val gone = row.copy(personId = null).toMember()
+        assertEquals(member.copy(personId = -40), gone)
+        assertEquals("", Crew.encodeAway(emptyList()))
+        assertEquals(emptyList<Gap>(), Crew.decodeAway("not json"))
     }
 }

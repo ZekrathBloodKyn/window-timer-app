@@ -33,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.Visit
-import dev.wolsey.windowtimer.data.visitPeopleFromRuns
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -209,7 +208,7 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
 
                         is HistoryEntry.MultiRunVisitEntry -> MultiRunVisitCard(
                             entry = entry,
-                            peopleNames = state.names(visitPeopleFromRuns(entry.allRuns, state.ownerId)),
+                            peopleNames = state.runNames(entry.allRuns),
                             date = dateFormat.format(Date(entry.visit.arrivedAt)),
                             timeFormat = timeFormat,
                             visitWindows = state.visitWindowTotals[entry.visit.id] ?: 0,
@@ -222,7 +221,7 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
                         is HistoryEntry.VisitEntry -> VisitCard(
                             visit = entry.visit,
                             // Names are only worth showing once there's more than one person.
-                            peopleNames = state.names(entry.visit.personIdsOr(state.ownerId)),
+                            peopleNames = state.visitNames(entry.visit),
                             date = dateFormat.format(Date(entry.visit.arrivedAt)),
                             timeFormat = timeFormat,
                             onEdit = { editingVisit = entry.visit },

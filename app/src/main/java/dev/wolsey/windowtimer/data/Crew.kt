@@ -30,8 +30,31 @@ data class CrewMember(
     }
 }
 
-/** Reads and writes a list of [CrewMember] as the text stored in the run's `crew` column. */
+/**
+ * Reads and writes a list of [CrewMember] as text. That's how a finished run's crew is
+ * handed to the timer service, and how runs stored their crew before database version 12.
+ */
 object Crew {
+
+    /** A member's time away, as stored on their row of a run's crew. */
+    fun encodeAway(away: List<Gap>): String =
+        if (away.isEmpty()) "" else JSONArray().apply {
+            away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) }
+        }.toString()
+
+    fun decodeAway(text: String): List<Gap> {
+        if (text.isBlank()) return emptyList()
+        return try {
+            gaps(JSONArray(text))
+        } catch (_: JSONException) {
+            emptyList()
+        }
+    }
+
+    private fun gaps(a: JSONArray): List<Gap> = List(a.length()) { j ->
+        val g = a.getJSONArray(j)
+        Gap(g.getLong(0), g.getLong(1))
+    }
 
     fun encode(members: List<CrewMember>): String {
         if (members.isEmpty()) return ""
@@ -45,11 +68,7 @@ object Crew {
                 .put("counts", JSONArray(Breakdown.encode(m.counts).ifEmpty { "[]" }))
             if (m.startMs > 0) o.put("s", m.startMs)
             m.endMs?.let { o.put("e", it) }
-            if (m.away.isNotEmpty()) {
-                o.put("a", JSONArray().apply {
-                    m.away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) }
-                })
-            }
+            if (m.away.isNotEmpty()) o.put("a", JSONArray(encodeAway(m.away)))
             array.put(o)
         }
         return array.toString()
@@ -69,12 +88,7 @@ object Crew {
                     counts = Breakdown.decode(o.optJSONArray("counts")?.toString().orEmpty()),
                     startMs = o.optLong("s", 0L),
                     endMs = if (o.has("e")) o.getLong("e") else null,
-                    away = o.optJSONArray("a")?.let { a ->
-                        List(a.length()) { j ->
-                            val g = a.getJSONArray(j)
-                            Gap(g.getLong(0), g.getLong(1))
-                        }
-                    }.orEmpty()
+                    away = o.optJSONArray("a")?.let { gaps(it) }.orEmpty()
                 )
             }
         } catch (_: JSONException) {

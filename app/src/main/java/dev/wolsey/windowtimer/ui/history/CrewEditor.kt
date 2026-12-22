@@ -90,7 +90,7 @@ class CrewEditState {
      * an older run with no record is treated as Me, who did everything.
      */
     fun load(run: Run?, people: List<Person>, standard: WindowType, lastCrew: List<Long>) {
-        val snapshot = run?.let { Crew.decode(it.crew) }.orEmpty()
+        val snapshot = run?.crew.orEmpty()
         val snapshotById = snapshot.associateBy { it.personId }
 
         // People already in the run keep the name and pace saved with it.

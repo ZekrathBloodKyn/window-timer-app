@@ -14,6 +14,10 @@ interface PersonDao {
     @Query("SELECT * FROM people ORDER BY isOwner DESC, name COLLATE NOCASE")
     suspend fun getAll(): List<Person>
 
+    /** Everyone's id and name, for saving who was on a run, visit or crew. */
+    @Query("SELECT * FROM people")
+    suspend fun everyone(): List<Person>
+
     @Query("SELECT * FROM people WHERE isOwner = 1 LIMIT 1")
     suspend fun findOwner(): Person?
 

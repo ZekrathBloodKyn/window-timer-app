@@ -54,7 +54,7 @@ fun CrewsSection(
 
         OutlinedButton(
             enabled = people.size > 1,
-            onClick = { editor.edit(SavedCrew("", "")) }
+            onClick = { editor.edit(SavedCrew("", emptyList())) }
         ) { Text("Add crew") }
         if (people.size <= 1) {
             Text("Add another person above to make a crew.", style = MaterialTheme.typography.bodySmall)

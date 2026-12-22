@@ -1,6 +1,5 @@
 package dev.wolsey.windowtimer
 
-import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Person
@@ -32,7 +31,7 @@ object TestData {
         )
         return Run(
             jobName = "A", startedAt = 0L, plannedMs = 3_600_000L, actualMs = 3_600_000L,
-            interior = 24, exterior = 0, crew = Crew.encode(members)
+            interior = 24, exterior = 0, crew = members
         )
     }
 

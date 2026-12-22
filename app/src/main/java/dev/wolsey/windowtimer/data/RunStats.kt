@@ -36,7 +36,7 @@ data class Share(val personId: Long, val windows: Int, val presentMs: Long)
  * (the "Me" person) having done everything.
  */
 fun Run.shares(ownerId: Long): List<Share> {
-    val members = Crew.decode(crew)
+    val members = crew
     return if (members.isEmpty()) listOf(Share(ownerId, windows, actualMs))
     else members.map { Share(it.personId, it.windows, it.presentMs(actualMs)) }
 }

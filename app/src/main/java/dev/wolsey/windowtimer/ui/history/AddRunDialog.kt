@@ -165,7 +165,7 @@ fun AddRunDialog(
                             exterior = exteriorCount,
                             breakdown = encoded,
                             plannedBreakdown = encoded,
-                            crew = Crew.encode(members)
+                            crew = members
                         )
                     )
                 }

@@ -8,6 +8,7 @@ import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.Visit
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.summarize
+import dev.wolsey.windowtimer.data.visitPeopleFromRuns
 
 /** What the History filters are set to. */
 data class HistoryFilterState(
@@ -66,6 +67,24 @@ data class HistoryUiState(
     fun names(ids: List<Long>): List<String> =
         if (data.people.size < 2) emptyList()
         else ids.mapNotNull { id -> data.people.firstOrNull { it.id == id }?.name }
+
+    /** Names of who was at a visit; anyone since deleted shows by the name saved with it. */
+    fun visitNames(visit: Visit): List<String> = when {
+        data.people.size < 2 -> emptyList()
+        visit.people.isEmpty() -> names(listOf(ownerId))
+        else -> visit.people.mapNotNull { p ->
+            p.personId?.let { id -> data.people.firstOrNull { it.id == id }?.name } ?: p.name.ifBlank { null }
+        }
+    }
+
+    /** Names of everyone who worked these runs; anyone since deleted shows by their saved name. */
+    fun runNames(runs: List<Run>): List<String> {
+        if (data.people.size < 2) return emptyList()
+        val saved = runs.flatMap { it.crew }.associate { it.personId to it.name }
+        return visitPeopleFromRuns(runs, ownerId)
+            .mapNotNull { id -> data.people.firstOrNull { it.id == id }?.name ?: saved[id] }
+            .distinct()
+    }
 }
 
 /** Works out what History shows from its filters and what's saved. [now] sets the time frame. */

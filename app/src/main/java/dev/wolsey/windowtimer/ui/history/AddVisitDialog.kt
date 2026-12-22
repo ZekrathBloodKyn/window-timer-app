@@ -138,7 +138,7 @@ fun AddVisitDialog(
                             jobName = name.trim(),
                             arrivedAt = arrivedAt,
                             departedAt = departedAt,
-                            people = Visit.encodePeople(peopleIds)
+                            people = Visit.peopleOf(peopleIds)
                         )
                     )
                 }

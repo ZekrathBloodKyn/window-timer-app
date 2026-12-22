@@ -9,8 +9,12 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Job::class, Run::class, Visit::class, WindowType::class, Person::class, SavedCrew::class, GeoPlace::class, JobNote::class],
-    version = 11,
+    entities = [
+        Job::class, RunRow::class, RunCrewRow::class, VisitRow::class, VisitPersonRow::class,
+        WindowType::class, Person::class, SavedCrewRow::class, SavedCrewMemberRow::class,
+        GeoPlace::class, JobNote::class
+    ],
+    version = 12,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -58,7 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "windowtimer.db"
-                ).addMigrations(MIGRATION_6_7).build().also { instance = it }
+                ).addMigrations(MIGRATION_6_7, MIGRATION_11_12).build().also { instance = it }
             }
     }
 }

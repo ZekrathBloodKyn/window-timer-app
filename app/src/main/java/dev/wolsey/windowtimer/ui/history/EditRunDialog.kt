@@ -150,7 +150,7 @@ fun EditRunDialog(
                             plannedInterior = Breakdown.totalInterior(planned),
                             plannedExterior = Breakdown.totalExterior(planned),
                             plannedBreakdown = Breakdown.encode(planned),
-                            crew = Crew.encode(members)
+                            crew = members
                         )
                     )
                 }

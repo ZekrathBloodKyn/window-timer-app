@@ -4,7 +4,9 @@ import dev.wolsey.windowtimer.TestData.me
 import dev.wolsey.windowtimer.TestData.sam
 import dev.wolsey.windowtimer.TestData.soloRun
 import dev.wolsey.windowtimer.TestData.types
+import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.db.VisitPerson
 import dev.wolsey.windowtimer.ui.history.HistoryData
 import dev.wolsey.windowtimer.ui.history.HistoryFilterState
 import dev.wolsey.windowtimer.ui.history.TimeFramePreset
@@ -35,6 +37,21 @@ class HistoryStateTest {
         assertNull(
             historyUiState(allTime.copy(personId = HistoryFilterState.EVERYONE), crew, 0L).activePerson
         )
+    }
+
+    @Test
+    fun someoneDeletedStillShowsByTheirSavedName() {
+        val s = historyUiState(allTime, data.copy(people = listOf(me, sam)), 0L)
+        val visit = Visit(
+            jobName = "A", arrivedAt = 0L,
+            people = listOf(VisitPerson(sam.id, "Sam then"), VisitPerson(null, "Old"), VisitPerson(null, ""))
+        )
+        assertEquals(listOf(sam.name, "Old"), s.visitNames(visit))
+        assertEquals(listOf(me.name), s.visitNames(visit.copy(people = emptyList())))
+
+        val old = CrewMember(-5L, "Old", 20, 20)
+        val run = soloRun().copy(crew = listOf(CrewMember(sam.id, "Sam then", 20, 20), old))
+        assertEquals(listOf(sam.name, "Old"), s.runNames(listOf(run)))
     }
 
     @Test

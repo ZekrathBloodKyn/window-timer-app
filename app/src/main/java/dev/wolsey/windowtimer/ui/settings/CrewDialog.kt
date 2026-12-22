@@ -59,7 +59,7 @@ fun CrewDialog(
             TextButton(
                 enabled = name.isNotBlank() && ids.isNotEmpty(),
                 onClick = {
-                    onSave(crew.copy(name = name.trim(), memberIds = SavedCrew.join(ids)))
+                    onSave(crew.copy(name = name.trim(), ids = ids))
                 }
             ) { Text("Save") }
         },

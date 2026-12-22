@@ -15,6 +15,7 @@ import android.util.Log
 import dev.wolsey.windowtimer.MainActivity
 import dev.wolsey.windowtimer.alerts.AlertSettings
 import dev.wolsey.windowtimer.alerts.Alerts
+import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.store.RunStore
 import kotlinx.coroutines.CoroutineScope
@@ -420,7 +421,7 @@ class TimerService : Service() {
                 plannedExterior = if (noPlan) doneExterior else exteriorCount,
                 breakdown = doneBreakdown,
                 plannedBreakdown = if (noPlan) doneBreakdown else plannedBreakdown,
-                crew = intent.getStringExtra(EXTRA_DONE_CREW).orEmpty(),
+                crew = Crew.decode(intent.getStringExtra(EXTRA_DONE_CREW).orEmpty()),
             )
         } else null
 

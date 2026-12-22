@@ -184,7 +184,7 @@ internal fun RunDetails(run: Run) {
         if (breakdown.size > 1) {
             Text(Breakdown.describe(breakdown), style = MaterialTheme.typography.bodySmall)
         }
-        val crew = Crew.decode(run.crew)
+        val crew = run.crew
         if (crew.size > 1) {
             crew.forEach { member ->
                 // Pace is windows over the time they were there.

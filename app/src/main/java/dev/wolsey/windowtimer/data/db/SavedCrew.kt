@@ -1,23 +1,52 @@
 package dev.wolsey.windowtimer.data.db
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
-import androidx.room.Ignore
+import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 
-/** A named group of people, e.g. "Me + Sam". Members are stored as a comma-separated list of ids. */
-@Entity(tableName = "crews", indices = [Index(value = ["name"], unique = true)])
+/**
+ * A named group of people, e.g. "Me + Sam". Stored as a [SavedCrewRow] and one
+ * [SavedCrewMemberRow] per person; deleting someone takes them out of every crew.
+ */
 data class SavedCrew(
-    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
-    val memberIds: String,
-    @PrimaryKey(autoGenerate = true) val id: Long = 0
+    val name: String,
+    val ids: List<Long>,
+    val id: Long = 0
 ) {
-    @get:Ignore
-    val ids: List<Long>
-        get() = memberIds.split(',').mapNotNull { it.trim().toLongOrNull() }
+    fun toRow() = SavedCrewRow(name, id)
+}
 
-    companion object {
-        fun join(ids: List<Long>): String = ids.joinToString(",")
-    }
+/** A saved crew as stored, without its members. */
+@Entity(tableName = "crews", indices = [Index(value = ["name"], unique = true)])
+data class SavedCrewRow(
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0
+)
+
+/** One person in a saved crew. */
+@Entity(
+    tableName = "crew_members",
+    primaryKeys = ["crewId", "personId"],
+    foreignKeys = [
+        ForeignKey(entity = SavedCrewRow::class, parentColumns = ["id"], childColumns = ["crewId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["personId"], onDelete = ForeignKey.CASCADE)
+    ],
+    indices = [Index(value = ["personId"])]
+)
+data class SavedCrewMemberRow(
+    val crewId: Long,
+    val personId: Long,
+    val position: Int
+)
+
+/** A saved crew read back with its members. */
+data class SavedCrewWithMembers(
+    @Embedded val crew: SavedCrewRow,
+    @Relation(parentColumn = "id", entityColumn = "crewId") val members: List<SavedCrewMemberRow>
+) {
+    fun toSavedCrew() = SavedCrew(crew.name, members.sortedBy { it.position }.map { it.personId }, crew.id)
 }

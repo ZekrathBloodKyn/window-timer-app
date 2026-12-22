@@ -54,7 +54,7 @@ fun SavedCrewChips(
         if (canSave) {
             AssistChip(
                 enabled = enabled,
-                onClick = { crewEditor.edit(SavedCrew("", SavedCrew.join(selectedIds))) },
+                onClick = { crewEditor.edit(SavedCrew("", selectedIds)) },
                 label = { Text("Save crew") }
             )
         }

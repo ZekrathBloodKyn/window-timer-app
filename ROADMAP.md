@@ -188,7 +188,14 @@ and time away, stats, history entries and filters, routing. Move the shared help
 (`day()` and the like) into a small test utilities file.
 
 ### 6. Keep the stored ID lists in check
-- [ ] Decided (commit: )
+- [x] Done (commit: see "Keep the lists of people in their own tables" in git log, database
+  version 12): a run's crew is in `run_crew`, who was at a visit in `visit_people`, and a
+  saved crew's members in `crew_members`, all linked to `people`. Deleting someone keeps
+  their history (their rows keep the name and lose only the link) and takes them out of
+  saved crews. The upgrade step (`MIGRATION_11_12`) keeps ids of people deleted before it
+  as unlinked rows. Window-type counts stay as text: they keep the type's name, and types
+  are rarely deleted. Checked with `DatabaseUpgradeTest` and by upgrading the emulator's
+  data from version 11.
 
 **Problem:** Some lists are stored as encoded text instead of in their own tables: visit
 people as comma-separated IDs (`Visit.people`), and crews and breakdowns as JSON

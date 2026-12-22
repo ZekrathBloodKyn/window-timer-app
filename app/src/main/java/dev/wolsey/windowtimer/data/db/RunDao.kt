@@ -1,9 +1,9 @@
 package dev.wolsey.windowtimer.data.db
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
@@ -18,28 +18,38 @@ interface RunDao {
     )
     suspend fun attachRunsInRange(name: String, visitId: Long, from: Long, to: Long?)
     
-    /** Every run, newest first. Emits again whenever the table changes. */
+    /** Every run with its crew, newest first. Emits again whenever either changes. */
+    @Transaction
     @Query("SELECT * FROM runs ORDER BY startedAt DESC")
-    fun observeAll(): Flow<List<Run>>
+    fun observeAll(): Flow<List<RunWithCrew>>
 
     /** The runs that belong to a visit. */
+    @Transaction
     @Query("SELECT * FROM runs WHERE visitId = :visitId")
-    suspend fun forVisit(visitId: Long): List<Run>
+    suspend fun forVisit(visitId: Long): List<RunWithCrew>
 
+    @Transaction
     @Query("SELECT * FROM runs WHERE id = :id")
-    suspend fun getById(id: Long): Run?
+    suspend fun getById(id: Long): RunWithCrew?
 
     @Insert
-    suspend fun insert(run: Run): Long
+    suspend fun insert(run: RunRow): Long
 
     @Insert
-    suspend fun insertAll(runs: List<Run>)
+    suspend fun insertAll(runs: List<RunRow>)
 
     @Update
-    suspend fun update(run: Run)
+    suspend fun update(run: RunRow)
 
-    @Delete
-    suspend fun delete(run: Run)
+    /** Deletes a run; its crew rows go with it. */
+    @Query("DELETE FROM runs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Insert
+    suspend fun insertCrew(rows: List<RunCrewRow>)
+
+    @Query("DELETE FROM run_crew WHERE runId = :runId")
+    suspend fun deleteCrew(runId: Long)
 
     /** Detaches every run from a visit, used when the visit is deleted. */
     @Query("UPDATE runs SET visitId = NULL WHERE visitId = :visitId")
