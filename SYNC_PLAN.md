@@ -56,6 +56,8 @@ Done: see `server/README.md` for setup and `server/tests/run.sh` for the checks.
   **Caddy 2.11.9**. PocketBase isn't at 1.0 yet and has changed migrations, hooks and rule
   syntax between versions. Upgrade on purpose: read the changelog, run the server tests, take
   a backup, then bump. 0.40.6 says later releases will come from a new host, not GitHub.
+- **DNS: Cloudflare** is the registrar and holds the records, so Caddy's DNS challenge uses
+  the Cloudflare module as set up.
 - **Caddy in front, HTTPS on every route.** PocketBase listens only on `127.0.0.1`. Caddy has
   a certificate from the DNS challenge, so port 80 needn't be open and the VPN names get
   real certificates. Android blocks plain HTTP by default; keep it that way.
@@ -182,8 +184,9 @@ below:
 - `run_crew` and `visit_people` keep numeric row ids; they're never shared.
 - Checked: `DatabaseUpgradeTest` (version 12 data covering every kind of reference and the
   settings, plus versions 1 and 11 through to 13), `IdRewriteTest`, and the app upgrading
-  itself on the emulator from a version 12 database. Before shipping, still run it on a copy
-  of real phone data.
+  itself on the emulator from a copy of real phone data (2026-12-22: 109 runs, 63 jobs, 109
+  visits; every row and reference matched, the last crew setting followed, every screen
+  opened). The copy was deleted afterwards.
 
 The database was at version 12. A run's crew, who was at a visit and a saved crew's members
 were already in their own tables, linked by real columns. What changed:
