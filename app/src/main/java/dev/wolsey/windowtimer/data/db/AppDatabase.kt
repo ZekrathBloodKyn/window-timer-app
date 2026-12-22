@@ -28,7 +28,7 @@ import kotlinx.coroutines.runBlocking
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
-        AutoMigration(from = 13, to = 14),
+        AutoMigration(from = 14, to = 15),
     ],
     exportSchema = true
 )
@@ -61,7 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** The version this build's entities describe. */
-        const val VERSION = 14
+        const val VERSION = 15
 
         private const val NAME = "windowtimer.db"
 
@@ -73,13 +73,13 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     NAME
                 ).addMigrations(
-                    MIGRATION_6_7, MIGRATION_11_12, Migration12To13(context.applicationContext)
+                    MIGRATION_6_7, MIGRATION_11_12, Migration13To14(context.applicationContext)
                 ).build().also { instance = it }
             }
 
         /**
          * Runs any pending upgrade now. Call before reading settings that hold record ids
-         * (the last crew, a run in progress): the upgrade to version 13 rewrites those, so
+         * (the last crew, a run in progress): the upgrade to version 14 rewrites those, so
          * they must not be read first. Only does work when the database file is older than
          * this version; otherwise it's a quick look at the file's version number.
          */

@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 
 object PersonStore {
 
-    // Also read by the upgrade to database version 13 (Migration12To13), which rewrites it.
+    // Also read by the upgrade to database version 14 (Migration13To14), which rewrites it.
     private const val PREFS = "crew"
     private const val KEY_LAST = "last"
 

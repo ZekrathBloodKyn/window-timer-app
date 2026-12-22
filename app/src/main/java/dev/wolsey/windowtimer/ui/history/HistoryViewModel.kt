@@ -111,7 +111,7 @@ class HistoryViewModel(
                 ?: TimeFramePreset.LAST_30,
             customFrom = handle[KEY_FROM] ?: now,
             customTo = handle[KEY_TO] ?: now,
-            // Read loosely: state saved before ids became text (version 13) held numbers.
+            // Read loosely: state saved before ids became text (version 14) held numbers.
             personId = handle.get<Any>(KEY_PERSON) as? String ?: HistoryFilterState.NOT_CHOSEN,
             typeIds = (handle.get<Any>(KEY_TYPES) as? Array<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
         )

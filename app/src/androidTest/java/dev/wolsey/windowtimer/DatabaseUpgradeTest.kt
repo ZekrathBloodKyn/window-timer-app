@@ -15,7 +15,7 @@ import dev.wolsey.windowtimer.data.db.AppDatabase
 import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.JobKind
 import dev.wolsey.windowtimer.data.db.MIGRATION_11_12
-import dev.wolsey.windowtimer.data.db.Migration12To13
+import dev.wolsey.windowtimer.data.db.Migration13To14
 import dev.wolsey.windowtimer.data.db.VisitPerson
 import dev.wolsey.windowtimer.timer.AvailabilityCodec
 import dev.wolsey.windowtimer.ui.timer.RunInputs
@@ -199,12 +199,12 @@ class DatabaseUpgradeTest {
 
     @Test
     fun everyRecordGetsATextIdAndEveryLinkFollowsIt() {
-        // Realistic version 12 data. Type 9 and person 7 were deleted before the upgrade;
+        // Realistic version 13 data. Type 9 and person 7 were deleted before the upgrade;
         // job 5 too, leaving a note behind. "Never Saved" is a run whose job was never saved.
         val counts = """[{"id":1,"name":"Standard","int":14,"ext":6},{"id":9,"name":"Arched","int":2,"ext":0}]"""
         val samCounts = """[{"id":2,"name":"French","int":3,"ext":0}]"""
-        val name = dbName("ids-12")
-        helper.createDatabase(name, 12).apply {
+        val name = dbName("ids-13")
+        helper.createDatabase(name, 13).apply {
             execSQL("INSERT INTO window_types (name, interiorPace, exteriorPace, isStandard, id) VALUES ('Standard', 24, 22, 1, 1)")
             execSQL("INSERT INTO window_types (name, interiorPace, exteriorPace, isStandard, id) VALUES ('French', 12, 11, 0, 2)")
             execSQL("INSERT INTO people (name, interiorPace, exteriorPace, isOwner, id, typePaces) VALUES ('Me', 24, 22, 1, 1, '')")
@@ -244,7 +244,7 @@ class DatabaseUpgradeTest {
             )
             .commit()
 
-        helper.runMigrationsAndValidate(name, 13, true, *migrations).close()
+        helper.runMigrationsAndValidate(name, 14, true, *migrations).close()
 
         val db = open(name)
         try {
@@ -346,11 +346,11 @@ class DatabaseUpgradeTest {
     }
 
     /**
-     * The upgrade steps written by hand; Room supplies the automatic ones. The step to 13
+     * The upgrade steps written by hand; Room supplies the automatic ones. The step to 14
      * rewrites settings files of the test's own, never the app's.
      */
     private val migrations = arrayOf(
-        AppDatabase.MIGRATION_6_7, MIGRATION_11_12, Migration12To13(context, PREFS_PREFIX)
+        AppDatabase.MIGRATION_6_7, MIGRATION_11_12, Migration13To14(context, PREFS_PREFIX)
     )
 
     private companion object {

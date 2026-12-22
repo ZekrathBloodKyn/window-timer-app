@@ -5,7 +5,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Rewrites record ids kept inside text, for the upgrade to database version 13, which
+ * Rewrites record ids kept inside text, for the upgrade to database version 14, which
  * replaces every numeric id with a text one. Each function takes the old-to-new maps and
  * returns the text with ids replaced. An id with no new one (its record was deleted
  * before the upgrade) is left out, or for window types in counts, kept as a stand-in that

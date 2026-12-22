@@ -39,7 +39,7 @@ data class Visit(
 }
 
 /**
- * Someone at a visit. [personId] is null for someone deleted before database version 13;
+ * Someone at a visit. [personId] is null for someone deleted before database version 14;
  * [name] is kept for history.
  */
 data class VisitPerson(val personId: String?, val name: String = "")

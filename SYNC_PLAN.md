@@ -40,7 +40,7 @@ step that needs them starts.
 ## Build order
 
 1. Server and sign-in
-2. Shareable data (Room version 13)
+2. Shareable data (Room version 14; it was 13 until master took 13 for sweeping visits)
 3. Data sync
 4. Synced timer
 
@@ -158,9 +158,10 @@ checks each rule with a member, the linked member and an admin. It covers:
 
 It also checks the admin UI is refused on the public route.
 
-## Step 2: shareable data (Room version 13)
+## Step 2: shareable data (Room version 14)
 
-Done. The upgrade is `data/db/Migration12To13.kt`, with the id rewriting in
+Done. The upgrade is `data/db/Migration13To14.kt` (written as 12 to 13; renumbered when master
+took version 13 for sweeping visits), with the id rewriting in
 `data/db/IdRewrite.kt` and new ids from `data/db/Ids.kt`. Where it differs from the plan
 below:
 
@@ -266,7 +267,7 @@ server through `data/sync/PocketBase.kt`; the account and token are in
 `data/sync/SyncAccount.kt`, and the Settings section is `ui/settings/SyncSection.kt`. Where
 it differs from the plan below:
 
-- **Room version 14** adds `sync_state` and drops the foreign keys from `run_crew`,
+- **Room version 15** (written as 14) adds `sync_state` and drops the foreign keys from `run_crew`,
   `visit_people` and `crew_members` to `people`: a pulled run can name someone this phone
   hasn't received yet. The links to the parent record stay.
 - **No one-at-a-time resend.** A refused batch names the record and gives its status, so
@@ -294,7 +295,7 @@ it differs from the plan below:
   a member, run by `server/tests/app-sync.sh` (every collection both ways, batches and
   pages, newer edit wins either way, deletes, name clashes merging jobs and window types
   with their runs and notes, a member's pace edit refused, the owner link);
-  `DatabaseUpgradeTest` through version 14; the server checks.
+  `DatabaseUpgradeTest` through version 15; the server checks.
 
 ### On the phone
 

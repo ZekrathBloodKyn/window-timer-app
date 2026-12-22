@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Version 12 to 13, readying the data to be shared between phones (SYNC_PLAN.md, step 2):
+ * Version 13 to 14, readying the data to be shared between phones (SYNC_PLAN.md, step 2):
  *
  * - Every shared table's numeric id becomes a text one (see [Ids]), and every reference to
  *   it is rewritten: columns, ids inside text (breakdowns, per-type paces), and the settings
@@ -19,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - Names stop being unique in the database itself, since a deleted record keeps its name.
  *
  * Old rows are read into memory, the old tables dropped, and the new ones created with the
- * SQL Room saved in schemas/13.json. The crew and visit-people rows keep their own numeric
+ * SQL Room saved in schemas/14.json. The crew and visit-people rows keep their own numeric
  * ids, which are never shared. A reference to a record that no longer exists is dropped (or,
  * for a crew member or visit person, kept by name without a link, as before).
  *
@@ -29,10 +29,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * [settingsPrefix] goes before the names of the settings files it rewrites; only the upgrade
  * test sets it, so it never touches the app's real settings.
  */
-internal class Migration12To13(
+internal class Migration13To14(
     private val context: Context,
     private val settingsPrefix: String = ""
-) : Migration(12, 13) {
+) : Migration(13, 14) {
 
     override fun migrate(db: SupportSQLiteDatabase) {
         val now = System.currentTimeMillis()
@@ -239,7 +239,7 @@ internal class Migration12To13(
     }
 
     private companion object {
-        /** Copied from schemas/13.json. */
+        /** Copied from schemas/14.json. */
         val CREATE = listOf(
             "CREATE TABLE IF NOT EXISTS `jobs` (`name` TEXT NOT NULL COLLATE NOCASE, `interior` INTEGER NOT NULL, `exterior` INTEGER NOT NULL, `savedAt` INTEGER NOT NULL, `address` TEXT NOT NULL, `breakdown` TEXT NOT NULL, `kind` TEXT NOT NULL, `linkedJobId` TEXT, `id` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, PRIMARY KEY(`id`))",
             "CREATE INDEX IF NOT EXISTS `index_jobs_name` ON `jobs` (`name`)",

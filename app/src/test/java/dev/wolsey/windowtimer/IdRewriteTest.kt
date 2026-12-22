@@ -14,7 +14,7 @@ import junit.framework.TestCase.assertTrue
 import org.json.JSONObject
 import org.junit.Test
 
-/** Swapping old numeric ids for text ones inside saved text, for the upgrade to version 13. */
+/** Swapping old numeric ids for text ones inside saved text, for the upgrade to version 14. */
 class IdRewriteTest {
 
     private val types = mapOf("1" to "standardaaaaaaa", "2" to "frenchaaaaaaaaa")

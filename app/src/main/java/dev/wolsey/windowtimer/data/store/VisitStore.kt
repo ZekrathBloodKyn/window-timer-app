@@ -83,7 +83,7 @@ object VisitStore {
         // Without an owner, runs with no crew have nobody to count as.
         val ownerId = db.personDao().findOwner()?.id.orEmpty()
         val ids = visitPeopleFromRuns(runs, ownerId).filter { it.isNotEmpty() }
-        // Someone deleted before version 13 has a stand-in id; keep them by name.
+        // Someone deleted before version 14 has a stand-in id; keep them by name.
         val names = runs.flatMap { it.crew }.associate { it.personId to it.name }
         val people = named(db, ids.map { VisitPerson(it.takeUnless(Ids::isStandIn), names[it].orEmpty()) })
         if (people != visit.people) {

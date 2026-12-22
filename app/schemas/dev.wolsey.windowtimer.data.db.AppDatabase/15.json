@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "database": {
-    "version": 13,
-    "identityHash": "2521f4b8e08585f0883975d7dcdb9b94",
+    "version": 15,
+    "identityHash": "fbbc92f53f4f44f70deec929fafe5026",
     "entities": [
       {
         "tableName": "jobs",
@@ -235,7 +235,7 @@
       },
       {
         "tableName": "run_crew",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`runId` TEXT NOT NULL, `position` INTEGER NOT NULL, `personId` TEXT, `name` TEXT NOT NULL, `interiorPace` INTEGER NOT NULL, `exteriorPace` INTEGER NOT NULL, `counts` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER, `away` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`runId`) REFERENCES `runs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`runId` TEXT NOT NULL, `position` INTEGER NOT NULL, `personId` TEXT, `name` TEXT NOT NULL, `interiorPace` INTEGER NOT NULL, `exteriorPace` INTEGER NOT NULL, `counts` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER, `away` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`runId`) REFERENCES `runs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "runId",
@@ -339,17 +339,6 @@
             "referencedColumns": [
               "id"
             ]
-          },
-          {
-            "table": "people",
-            "onDelete": "SET NULL",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "personId"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
           }
         ]
       },
@@ -442,7 +431,7 @@
       },
       {
         "tableName": "visit_people",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visitId` TEXT NOT NULL, `position` INTEGER NOT NULL, `personId` TEXT, `name` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`visitId`) REFERENCES `visits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`visitId` TEXT NOT NULL, `position` INTEGER NOT NULL, `personId` TEXT, `name` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`visitId`) REFERENCES `visits`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "visitId",
@@ -507,17 +496,6 @@
             "onUpdate": "NO ACTION",
             "columns": [
               "visitId"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "people",
-            "onDelete": "SET NULL",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "personId"
             ],
             "referencedColumns": [
               "id"
@@ -733,7 +711,7 @@
       },
       {
         "tableName": "crew_members",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`crewId` TEXT NOT NULL, `personId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`crewId`, `personId`), FOREIGN KEY(`crewId`) REFERENCES `crews`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`crewId` TEXT NOT NULL, `personId` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`crewId`, `personId`), FOREIGN KEY(`crewId`) REFERENCES `crews`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "crewId",
@@ -779,17 +757,6 @@
             "onUpdate": "NO ACTION",
             "columns": [
               "crewId"
-            ],
-            "referencedColumns": [
-              "id"
-            ]
-          },
-          {
-            "table": "people",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "personId"
             ],
             "referencedColumns": [
               "id"
@@ -917,11 +884,41 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_job_notes_jobId` ON `${TABLE_NAME}` (`jobId`)"
           }
         ]
+      },
+      {
+        "tableName": "sync_state",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`collection` TEXT NOT NULL, `updated` TEXT NOT NULL, `lastId` TEXT NOT NULL, PRIMARY KEY(`collection`))",
+        "fields": [
+          {
+            "fieldPath": "collection",
+            "columnName": "collection",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updated",
+            "columnName": "updated",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastId",
+            "columnName": "lastId",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "collection"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '2521f4b8e08585f0883975d7dcdb9b94')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fbbc92f53f4f44f70deec929fafe5026')"
     ]
   }
 }

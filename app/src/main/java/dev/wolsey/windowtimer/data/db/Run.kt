@@ -106,9 +106,9 @@ data class RunCrewRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0
 ) {
     /**
-     * Someone deleted before database version 13 has no person any more, so they get a
+     * Someone deleted before database version 14 has no person any more, so they get a
      * stand-in id that matches nobody, unique to this row (see [Ids.standIn]). Saving it
-     * back keeps them unlinked. (From version 13, deleted people stay linked.)
+     * back keeps them unlinked. (From version 14, deleted people stay linked.)
      */
     fun toMember() = CrewMember(
         personId = personId ?: Ids.standIn(id),

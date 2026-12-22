@@ -5,7 +5,7 @@ import java.security.SecureRandom
 /**
  * Record ids: 15 characters of lowercase letters and digits, the format the sync server uses,
  * so the same id works on every phone and on the server. Each starts with a letter, which
- * tells it apart from the numbers used as ids before database version 13.
+ * tells it apart from the numbers used as ids before database version 14.
  */
 object Ids {
     const val LENGTH = 15
@@ -22,7 +22,7 @@ object Ids {
     fun isOld(id: String): Boolean = id.isNotEmpty() && id.all { it.isDigit() }
 
     /**
-     * A stand-in for someone on a run who was deleted before version 13 and so has no person
+     * A stand-in for someone on a run who was deleted before version 14 and so has no person
      * any more: unique to their crew row, and never a real id.
      */
     fun standIn(rowId: Long): String = "~$rowId"

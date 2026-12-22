@@ -8,7 +8,7 @@ the `sync` build, signed in to the server as different accounts.
 - [ ] The server is up over HTTPS (`server/README.md`), with two accounts: **A** an admin,
       **B** a member.
 - [ ] In the dashboard, each account is linked to its person (**people → user**).
-- [ ] Each phone has the `sync` build. It moves the phone to database v14 for good, and once
+- [ ] Each phone has the `sync` build. It moves the phone to database v15 for good, and once
       signed in, its jobs, runs and people go to the server.
 - [ ] On each phone: **Settings → Sync**, the server address(es), email and password,
       then **Sync now**. Both show "Last synced" with no error.
