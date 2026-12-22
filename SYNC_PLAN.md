@@ -1,0 +1,376 @@
+# Window Timer: shared data and synced timer
+
+Plan for syncing the app between crew phones through a self-hosted server.
+Claude Code reads this file before each step.
+
+## Decisions already made
+
+- Crew phones share all data except settings (alerts, intervals, routing key, shop address,
+  pace settings, History filters, the last crew picked, and the map lookup cache stay on
+  each phone).
+- Timer control: any crew member can start, pause, resume or finish. Only the person who
+  started the session (or an admin) can cancel it.
+- No push notifications. Phones on a job watch the session through the timer service, which
+  keeps running while the phone is locked.
+- Paces are editable only by the person they belong to, or an admin.
+- The server runs on the homelab, using PocketBase.
+
+Items marked **(default)** below are choices made in review that haven't been confirmed.
+Change them here before the step that uses them.
+
+## Principles
+
+- **The phone stays the main copy.** Room is the source of truth on each phone. The app
+  works fully offline and syncs in the background. Never block logging a run on the network.
+- **Each phone fires its own alerts.** The server shares state, not alerts. A locked or
+  offline phone still sounds the marks.
+- **The latest edit wins, by when it was made, not when it reached the server.** Each change
+  carries the time it was made on the phone, corrected to server time by the phone's
+  measured clock offset. The server refuses a write older than what it holds. This stops a
+  phone that was offline all morning from overwriting newer edits when it reconnects.
+- **Rules live on the server.** The app hides controls a user can't use, but the server's
+  rules and hooks are what enforce them.
+- **Nothing is ever hard-deleted from shared tables.** Deletes are a `deleted` flag, so they
+  reach the other phones.
+- Secrets (tokens) are never in source. The server address isn't secret but is entered in
+  the app, not built in.
+
+## Build order
+
+1. Server and sign-in
+2. Shareable data (Room version 13)
+3. Data sync
+4. Synced timer
+
+Each step is built, tested and committed before the next starts.
+
+## Step 1: server
+
+PocketBase in Docker.
+
+- **Pin an exact PocketBase version** in `docker-compose.yml` (the newest release when step 1
+  starts; read its changelog first). PocketBase isn't at 1.0 yet and has changed migrations,
+  hooks and rule syntax between versions. Upgrade on purpose: read the changelog, test on a
+  copy of the data, then bump.
+- **How phones reach it (default): Tailscale.** Nothing is exposed to the internet and there
+  is no public login page to attack. If a crew phone can't run Tailscale, switch to public
+  HTTPS through Caddy on the lab's domain, with the admin UI (`/_/`) blocked except from the
+  LAN.
+- Data on a named volume. The server can be rebuilt from the repo: collections and rules
+  come from migration files in `server/pb_migrations/`, hooks from `server/pb_hooks/`.
+- **Accounts:** public sign-up is off. An admin creates accounts.
+- **Rate limiting:** turn on PocketBase's built-in rate limiter (in settings, set by a
+  migration), stricter on the auth routes.
+- **Backups:** PocketBase's scheduled backups (nightly, keep 14). They are written inside
+  its own data folder, so a nightly job copies them to a different disk. Test a restore once
+  when setting up, and write the steps in the README.
+- **`GET /api/time`** (a hook) returns server time in milliseconds. The HTTP `Date` header is
+  only accurate to a second.
+- **Batch API turned on** (a setting), so a record and its children save together.
+
+### Users and roles
+
+- `users` (auth collection) with a `role` field: `admin` or `member`.
+- Each `people` record can point at a user (`user`). A person's paces are editable only by
+  that user or an admin.
+- Window type paces are admin-only **(default)**.
+
+### Fields on every shared collection
+
+| Field | Type | Purpose |
+|---|---|---|
+| `id` | text, 15 chars `[a-z0-9]`, set by the phone | Same as the Room primary key |
+| `created`, `updated` | autodate | Must be added to each collection: newer PocketBase doesn't add them on its own. `updated` is the pull cursor |
+| `editedAt` | number (ms, server time) | When the change was made on the phone. Decides which edit wins |
+| `editedBy` | relation to users | Who made it |
+| `deleted` | bool | Soft delete |
+
+A hook on create and update of every shared collection refuses (409) a write whose
+`editedAt` is older than the stored one, so the latest edit wins.
+
+### Collections
+
+| Collection | Holds | Notes |
+|---|---|---|
+| `people` | Name, paces, paces per window type, `user` | Name unique, ignoring case |
+| `window_types` | Name, paces, `isStandard` | Name unique, ignoring case |
+| `jobs` | Name, counts, address, breakdown, kind, linked job | Name unique, ignoring case |
+| `job_notes` | Job, text, reminder, done | |
+| `visits` | Job, arrival, departure, `people` (JSON list of person id and name) | People travel inside the visit |
+| `runs` | Job, times, counts, breakdowns, visit, `crew` (JSON list, one entry per member as in `run_crew`) | Crew travels inside the run, so a run never arrives without it |
+| `crews` | Name, `members` (JSON list of person ids) | Name unique, ignoring case |
+| `sessions` | The shared timer (step 4) | |
+
+Not synced: `places` (a cache of map lookups, per phone) and settings.
+
+On the phone, a run's crew, a visit's people and a crew's members stay in their own tables
+(`run_crew`, `visit_people`, `crew_members`). The sync step turns them into the parent's JSON
+list and back.
+
+### Rules (written for the pinned version's syntax)
+
+- Every shared collection: list, view, create and update for any signed-in user. No API
+  delete (deletes are the `deleted` flag).
+- `people`: changes to paces only by the linked user or an admin, for example
+  `@request.auth.role = "admin" || user = @request.auth.id ||
+  (@request.body.interiorPace:isset = false && @request.body.exteriorPace:isset = false &&
+  @request.body.typePaces:isset = false)`.
+- `window_types`: changes to paces only by an admin, written the same way.
+- Paces copied into a run's crew are a record of that run and can be edited by anyone who
+  can edit the run **(default)**.
+- `sessions`: see step 4.
+
+### Server tests
+
+A script in `server/tests/` that starts a throwaway PocketBase with the migrations and
+checks each rule with a member, the linked member and an admin. It covers pace edits,
+cancelling a session, a stale write refused, and one active session at a time.
+
+## Step 2: shareable data (Room version 13)
+
+The database is at version 12. A run's crew, who was at a visit and a saved crew's members
+are already in their own tables, linked by real columns. What's left to change:
+
+### New ids
+
+Change every primary key on shared tables to a 15-character lowercase alphanumeric text id,
+generated with a secure random source. Rewrite every reference:
+
+- Columns: `runs.visitId`, `jobs.linkedJobId`, `job_notes.jobId`, `run_crew.runId` and
+  `personId`, `visit_people.visitId` and `personId`, `crew_members.crewId` and `personId`.
+- JSON: window type ids inside `runs.breakdown`, `runs.plannedBreakdown`, `jobs.breakdown`,
+  `run_crew.counts` and `people.typePaces` (whose keys are type ids).
+- **Phone settings that hold ids:** the last crew picked, the History filters, and an
+  active run's saved state (crew and window type ids). The upgrade can't reach settings, so
+  it keeps an `id_map` table (table, old id, new id). On the first launch after it, the app
+  rewrites those settings and then drops `id_map`.
+
+Don't keep numeric keys with a mapping layer: every JSON reference would then need
+translating on every sync.
+
+### Runs and visits get a job id
+
+Today runs and visits are tied to jobs by **name**, and renaming a job rewrites them. With
+sync, a rename on one phone would cut the job off from its history on the others.
+
+- Add `jobId` to `runs` and `visits`, set in the upgrade by matching names (ignoring case).
+- Keep `jobName` as the name at the time, for runs of a job that was never saved (`jobId`
+  null) and for a deleted job.
+- Renaming a job then changes only the job. The app shows the job's current name when there
+  is one.
+
+### Sync columns on every shared table
+
+`editedAt` (ms, server time), `deleted` (0/1) and `dirty` (0/1, needs pushing). The child
+tables (`run_crew`, `visit_people`, `crew_members`) don't need them: they sync with their
+parent, and changing a child marks the parent dirty.
+
+### Deletes become flags
+
+- Deleting a run, visit, job, note, person, window type or crew sets `deleted = 1` and
+  `dirty = 1`. Every query that lists things filters `deleted = 0`. Lookups by id don't, so
+  history can still show a deleted person's or job's name.
+- A deleted person keeps their links in runs and visits (their name shows as before), and is
+  taken out of saved crews.
+- The child tables keep their foreign keys for local consistency, but with no hard deletes
+  on parents, cascades no longer remove history.
+
+### Upgrade requirements
+
+- A manual `MIGRATION_12_13` (changing a primary key's type needs a table rebuild): create
+  the new tables, copy rows with new ids, rewrite references and JSON, fill `id_map`, drop
+  the old tables, rename, recreate the indexes.
+- Change the entities and bump the version in the same edit, before any build, so the
+  version 12 schema file isn't overwritten. Never edit `schemas/*.json` by hand.
+- Add to `DatabaseUpgradeTest` (it already uses `MigrationTestHelper` and covers every
+  version): version 12 data with multi-type breakdowns, a person with paces per type, a run
+  with a crew including a deleted person, a visit with runs, a linked job, a job note, and a
+  run whose job was never saved. Check every reference survives and `id_map` is complete.
+- Before shipping, run the upgrade on a copy of real phone data on the emulator and compare
+  every row, as was done for version 12.
+
+### Seeding and the owner
+
+- The Standard window type and the owner person are created on first launch only when the
+  phone hasn't joined a team. On a team they come from the server.
+- "Owner" becomes "the person linked to the signed-in user". `isOwner` stays for a phone
+  that isn't on a team.
+- **Joining a team with existing data:** see "Name clashes" in step 3. Your Standard type
+  and owner are matched to the team's by name and merged, and your owner is linked to your
+  account.
+
+## Step 3: data sync
+
+### On the phone
+
+- A `sync_state` table with one cursor per collection: the last `updated` and `id` seen.
+- A sync engine run by WorkManager:
+  - a one-off sync after each local change, waiting for the network and debounced a few
+    seconds
+  - one on app open
+  - a periodic backstop (WorkManager's minimum is 15 minutes)
+- One sync at a time (unique work).
+- **Push first, then pull.**
+
+### Push
+
+- Send dirty rows, parents before children: people, window types, jobs, job notes, visits,
+  runs, crews.
+- A record and its child list go in one request. Up to about 50 records per batch request.
+- On success, clear `dirty` only if the row hasn't changed since it was sent (compare
+  `editedAt`).
+- On 409 (a newer edit is on the server), drop the local change; the pull brings the newer
+  one.
+
+### Pull
+
+- For each collection, request records with `updated >= cursor`, sorted by `updated` then
+  `id`, in pages.
+- Skip records already applied at the cursor's exact time, so equal timestamps across a page
+  boundary aren't missed.
+- Start each pull a few seconds before the cursor, to catch writes that were finishing as
+  the last pull ran.
+- Apply by id inside a transaction:
+  - If the local row is dirty and its `editedAt` is newer, keep it; it will push.
+  - Otherwise, overwrite it and replace its child rows.
+
+### Name clashes
+
+Jobs, people, window types and crews are unique by name on the server. When a push is
+refused because the name is taken (two phones added "Smith" while offline, or a phone
+joins a team), the phone:
+
+1. Adopts the server's record.
+2. Points its own references (runs, visits, notes, crews) at the server's id.
+3. Marks its own copy deleted.
+
+Merging two people keeps the server's paces.
+
+### Sign-in and storage
+
+- A sign-in section in Settings with the server address, email and password, plus sign out.
+- Token refresh is handled in one place.
+- A 401 response pauses sync and shows "Sign in again" instead of retrying.
+- The token is kept in DataStore in the app's private storage, encrypted with a key from the
+  Android Keystore. EncryptedSharedPreferences is deprecated.
+- Signing out stops sync but keeps the phone's data.
+
+### Rules on the phone
+
+- Hide pace edit controls the signed-in user can't use.
+- Settings are never synced.
+
+### Tests
+
+- JVM tests for the merge logic: the latest edit wins either way, equal timestamps, a delete
+  against an edit, name clashes, child lists turned into JSON and back.
+- An instrumented test of push and pull against a local PocketBase.
+
+## Step 4: synced timer
+
+### `sessions` fields
+
+- `jobId`, `jobName`, `startedBy` (user)
+- `status`: `running`, `paused`, `finished` or `cancelled`
+- `active` (text): `"active"` while running or paused, `""` otherwise. A unique index on
+  `active` that skips `""` guarantees only one running or paused session.
+- `startedAtServer` (ms, server time), `pausedAtServer` (ms or null), `pausedTotalMs`
+- `totalMs`, `interiorMs`, `stopwatch` (bool)
+- `plan` (JSON snapshot of the interval settings, so every phone builds the same marks)
+- `breakdown`, `crew`, `availability` (JSON)
+- `version` (integer)
+
+### Server rules and hooks
+
+- Any signed-in user can create a session and update it (start, pause, resume, finish,
+  re-estimate).
+- Only `startedBy` or an admin can set `status = cancelled`.
+- **One session at a time:** a create hook checks for an active session first and, if there
+  is one, refuses with its id so the phone joins it. The unique index on `active` backs this
+  up when two phones start at the same moment.
+- **Versions:** every update sends the `version` it was based on. A hook refuses (409) a
+  mismatch and otherwise adds 1. On 409 the phone reloads the session and reapplies the
+  action only if it still makes sense (pausing an already-paused session does nothing).
+
+### On the phone
+
+- **The timer service watches the session, not the screen.** While a session is running or
+  paused, the service holds a PocketBase realtime connection, and polls every 5 seconds when
+  that drops. This works with the phone locked. With no session, there is no connection.
+- **Clock offset:** measured with `/api/time` (several samples, using the one with the
+  shortest round trip). Measured again on reconnect and every 10 minutes during a session.
+- **Joining:** the phone starts its local `TimerService` from the session. Elapsed time comes
+  from `startedAtServer`, `pausedTotalMs` and the offset, so a phone that opens late catches
+  up.
+- **Changes:** pause, resume, arrivals and departures (the existing `ACTION_RETIME`), crew
+  and count changes, and finish are updates to the session. Alerts stay local.
+- **Finishing saves one run:** the run's id is the session's id, and the finishing phone
+  saves the run and the `finished` status in one batch request. The other phones see
+  `finished`, stop their timers and get the run in the next pull.
+- **Server unreachable at start:** the phone runs a local-only timer as it does today. On
+  reconnect:
+  - If no session started meanwhile, it uploads its timer as the session.
+  - If one did, it stays a separate solo run, and the phone says another session is running
+    and offers to join it **(default)**.
+- **Losing the connection mid-session:** the phone keeps timing from its last known state
+  and applies the session's changes when it reconnects.
+
+### Tests
+
+- JVM tests for elapsed time from session state and offset, including pauses.
+- JVM tests for joining late and reapplying an action after a version clash.
+- An on-device check with two devices: the emulator, plus a second emulator or the phone.
+  Cover start on one and join on the other, pause from the locked one, finish from both at
+  once, and cancel by a non-starter refused.
+
+## Working rules for Claude Code
+
+- Package layout: `data` (pure logic such as `Crew`, `Breakdown` and `RunStats`),
+  `data/db`, `data/store`, `data/routing`, `data/sync` (new), `timer`, `alerts`, `ui/*`.
+  Server files go in `server/`.
+- JVM unit tests for pure logic, one test file per area (for example `BreakdownTest.kt` and
+  `TimerStateTest.kt`), with camelCase names.
+- Build, run the unit tests and lint after each step and report the result. Ask before any
+  test run on the phone; the emulator is fine.
+
+## Prompt: step 1 (server)
+
+> Read SYNC_PLAN.md. Do step 1 only. Create a `server/` folder with:
+>
+> - a `docker-compose.yml` for a pinned PocketBase version (tell me which and why)
+> - `pb_migrations/` for the settings, the users `role` field, and every collection with its
+>   shared fields, unique names, rules and the `sessions` index
+> - `pb_hooks/` for `/api/time`, the latest-edit check and the session hooks
+> - the rule tests in `server/tests/`
+> - a README covering starting it, creating the first admin and member accounts, Tailscale
+>   access, backups and restore, and upgrading PocketBase
+>
+> Don't touch the Android app.
+
+## Prompt: step 2 (Room version 13)
+
+> Read SYNC_PLAN.md. Do step 2 only. Change every shared table's primary key to a
+> 15-character text id, add `jobId` to runs and visits, add `editedAt`, `deleted` and
+> `dirty`, and turn deletes into flags.
+>
+> - Write `MIGRATION_12_13` with `id_map`, and the first-launch rewrite of settings that hold
+>   ids.
+> - Update every DAO, store and screen that uses numeric ids.
+> - Add the version 12 to 13 test to `DatabaseUpgradeTest`.
+> - Change the entities and the version together before building.
+>
+> Build, run the tests and lint, and list anything you couldn't convert.
+
+## Prompt: step 3 (data sync)
+
+> Read SYNC_PLAN.md. Do step 3 only. Add the sync engine in `data/sync` (push, pull, cursors,
+> name clashes), the sign-in section in Settings, and token storage, with the JVM merge tests
+> and the instrumented test against a local PocketBase. Build, run the tests and lint, and
+> report the result.
+
+## Prompt: step 4 (synced timer)
+
+> Read SYNC_PLAN.md. Do step 4 only. Connect the timer service to `sessions`: clock offset,
+> join, the realtime connection with polling fallback, version checks, finishing as one run,
+> and offline start. Add the JVM tests, then go over the two-device check with me before
+> running it.
