@@ -227,6 +227,18 @@ class TimerViewModel(
 
     fun setSaveAsConstruction(on: Boolean) = update { it.copy(saveAsConstruction = on) }
 
+    /**
+     * Sweeping visit: before arrival it's what the arrival is marked as; once arrived, it
+     * changes the open visit.
+     */
+    fun setSweeping(on: Boolean) {
+        val visit = openVisit.value
+        if (visit == null) update { it.copy(sweepingArrival = on) }
+        else app.saveThenToast(if (on) "Marked as sweeping" else "No longer sweeping") {
+            VisitStore.setSweeping(app, visit.id, on)
+        }
+    }
+
     /** Rows changed on the screen; the checklist starts over. */
     fun setRows(rows: List<CountRow>) {
         updateRun { it.copy(rows = rows) }
@@ -294,7 +306,10 @@ class TimerViewModel(
         val run = inputs.run
         // Only people who still exist; the crew can hold someone just deleted.
         val present = run.crewIds.filter { id -> people.value.any { it.id == id } }
-        app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present) }
+        val sweeping = inputs.sweepingArrival
+        // The next arrival starts as an ordinary one again.
+        update { it.copy(sweepingArrival = false) }
+        app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present, sweeping) }
     }
 
     fun markDeparture(visit: Visit) {
@@ -479,6 +494,7 @@ class TimerViewModel(
         handle[KEY_RUN] = new.run.encode()
         handle[KEY_STOPWATCH] = new.stopwatchMode
         handle[KEY_CONSTRUCTION] = new.saveAsConstruction
+        handle[KEY_SWEEPING] = new.sweepingArrival
         if (TimerService.running) {
             RunInputs.save(app, new.run)
             if (share && new.run.toSession() != before.toSession()) {
@@ -499,7 +515,8 @@ class TimerViewModel(
         return TimerInputs(
             run = run ?: TimerInputs().run,
             stopwatchMode = handle[KEY_STOPWATCH] ?: false,
-            saveAsConstruction = handle[KEY_CONSTRUCTION] ?: false
+            saveAsConstruction = handle[KEY_CONSTRUCTION] ?: false,
+            sweepingArrival = handle[KEY_SWEEPING] ?: false
         )
     }
 
@@ -512,6 +529,7 @@ class TimerViewModel(
         const val KEY_RUN = "run"
         const val KEY_STOPWATCH = "stopwatch"
         const val KEY_CONSTRUCTION = "construction"
+        const val KEY_SWEEPING = "sweeping_arrival"
         /** How long state keeps updating after the screen stops watching, e.g. over a rotation. */
         const val STOP_AFTER_MS = 5_000L
         /** How often to look for crew timers to join while the screen is open. */

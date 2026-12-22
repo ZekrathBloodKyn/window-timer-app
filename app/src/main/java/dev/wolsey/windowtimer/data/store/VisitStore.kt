@@ -111,11 +111,12 @@ object VisitStore {
         }
     }
 
-    /** Records arriving at a job, with the people who are there. */
+    /** Records arriving at a job, with the people who are there, and whether it's for sweeping. */
     suspend fun markArrival(
         context: Context,
         jobName: String,
         people: List<String>,
+        sweeping: Boolean = false,
         at: Long = System.currentTimeMillis()
     ): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
@@ -123,7 +124,7 @@ object VisitStore {
             val name = jobName.trim()
             val id = Ids.new()
             val jobId = JobStore.resolve(db, name, null)
-            db.visitDao().insert(VisitRow(name, jobId, at, null, id, EditClock.now()))
+            db.visitDao().insert(VisitRow(name, jobId, at, null, id, EditClock.now(), sweeping = sweeping))
             writePeople(db, id, named(db, Visit.peopleOf(people)))
         }
     }
@@ -137,6 +138,11 @@ object VisitStore {
         val dao = AppDatabase.get(context).visitDao()
         val row = dao.getById(visit.id)?.visit ?: return@outlivingCaller
         dao.update(row.copy(departedAt = at, editedAt = EditClock.now(), dirty = true))
+    }
+
+    /** Marks a visit as a sweeping visit, or not. */
+    suspend fun setSweeping(context: Context, visitId: String, sweeping: Boolean): Unit = outlivingCaller(context) {
+        AppDatabase.get(context).visitDao().setSweeping(visitId, sweeping, EditClock.now())
     }
 
     /** Saves changes to a visit, such as corrected times. It's matched by its id. */

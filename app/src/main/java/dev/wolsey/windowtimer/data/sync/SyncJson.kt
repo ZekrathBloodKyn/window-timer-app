@@ -123,6 +123,7 @@ object SyncJson {
         .put("jobName", v.visit.jobName)
         .put("arrivedAt", v.visit.arrivedAt)
         .put("departedAt", v.visit.departedAt ?: 0L)
+        .put("sweeping", v.visit.sweeping)
         .put("people", JSONArray().apply {
             v.people.sortedBy { it.position }.forEach {
                 put(JSONObject().put("personId", it.personId.orEmpty()).put("name", it.name))
@@ -139,7 +140,8 @@ object SyncJson {
             id = id,
             editedAt = o.getLong("editedAt"),
             deleted = o.optBoolean("deleted"),
-            dirty = false
+            dirty = false,
+            sweeping = o.optBoolean("sweeping")
         )
         val people = list(o, "people").mapIndexed { i, p ->
             VisitPersonRow(id, i, link(p, "personId"), p.optString("name"))

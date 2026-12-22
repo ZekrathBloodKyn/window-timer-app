@@ -70,6 +70,21 @@ class StatsTest {
     }
 
     @Test
+    fun sweepingVisitsAreLeftOutOfTheOnSitePace() {
+        val twoHours = 2 * 3_600_000L
+        val windows = Visit("A", arrivedAt = 0L, departedAt = twoHours, id = "5")
+        val sweeping = Visit("B", arrivedAt = 0L, departedAt = 10 * twoHours, sweeping = true, id = "6")
+        val run = crewRun().copy(visitId = "5")
+        val swept = crewRun().copy(id = "2", visitId = "6")
+
+        // Only the windows visit counts: 24 windows over its 2 hours.
+        val s = summarize(listOf(run, swept), null, "1", mapOf("5" to windows, "6" to sweeping))!!
+        assertEquals(12.0, s.visitPace!!, 0.001)
+        // A sweeping visit alone gives no on-site pace.
+        assertEquals(null, summarize(listOf(swept), null, "1", mapOf("6" to sweeping))!!.visitPace)
+    }
+
+    @Test
     fun onSitePaceIsMissingWithoutAFinishedVisit() {
         val open = Visit("A", arrivedAt = 0L, departedAt = null, id = "5")
         val run = crewRun().copy(visitId = "5")

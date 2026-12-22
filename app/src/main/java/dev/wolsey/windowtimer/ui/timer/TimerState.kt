@@ -20,12 +20,14 @@ import dev.wolsey.windowtimer.timer.windowsAtMarks
 
 /**
  * What's been entered on the Timer screen: the run's inputs (saved with the run, see
- * [RunInputs]) plus the two switches that only matter before a run starts.
+ * [RunInputs]) plus the two switches that only matter before a run starts, and whether
+ * the next arrival is marked as a sweeping visit.
  */
 data class TimerInputs(
     val run: RunInputs = RunInputs("", "", emptyList(), emptyList(), "", ""),
     val stopwatchMode: Boolean = false,
-    val saveAsConstruction: Boolean = false
+    val saveAsConstruction: Boolean = false,
+    val sweepingArrival: Boolean = false
 )
 
 /** The timer service's side of the run, as the screen last read it. */

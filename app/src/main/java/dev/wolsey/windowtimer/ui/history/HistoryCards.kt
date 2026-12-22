@@ -30,12 +30,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import kotlin.math.abs
 
-/** "On site 9:12 AM – 11:40 AM (2:28:00)", or "Arrived 9:12 AM · still on site". */
+/**
+ * "On site 9:12 AM – 11:40 AM (2:28:00)", or "Arrived 9:12 AM · still on site", after
+ * "Sweeping · " for a sweeping visit.
+ */
 internal fun visitText(visit: Visit, timeFormat: SimpleDateFormat): String {
+    val sweeping = if (visit.sweeping) "Sweeping · " else ""
     val arrived = timeFormat.format(Date(visit.arrivedAt))
-    val departed = visit.departedAt ?: return "Arrived $arrived · still on site"
+    val departed = visit.departedAt ?: return "${sweeping}Arrived $arrived · still on site"
     val length = formatClock(departed - visit.arrivedAt)
-    return "On site $arrived – ${timeFormat.format(Date(departed))} ($length)"
+    return "${sweeping}On site $arrived – ${timeFormat.format(Date(departed))} ($length)"
 }
 
 @Composable
@@ -209,9 +213,10 @@ internal fun RunDetails(run: Run) {
     }
 }
 
-/** Windows per hour of time on site, once the departure is marked. */
+/** Windows per hour of time on site, once the departure is marked; none for a sweeping visit. */
 @Composable
 internal fun OnSitePace(visit: Visit, visitWindows: Int) {
+    if (visit.sweeping) return
     val onSite = visit.departedAt?.let { it - visit.arrivedAt }
     if (onSite != null && onSite > 0 && visitWindows > 0) {
         Text(

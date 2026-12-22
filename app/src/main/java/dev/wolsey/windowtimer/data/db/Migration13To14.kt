@@ -17,6 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * - Every shared table gains `editedAt`, `deleted` and `dirty`. Existing rows are dated now
  *   and marked as needing a sync.
  * - Names stop being unique in the database itself, since a deleted record keeps its name.
+ * - A visit keeps whether it was a sweeping visit (added in version 13).
  *
  * Old rows are read into memory, the old tables dropped, and the new ones created with the
  * SQL Room saved in schemas/14.json. The crew and visit-people rows keep their own numeric
@@ -121,6 +122,7 @@ internal class Migration13To14(
                 put("jobId", jobFor(it.string("jobName")))
                 put("arrivedAt", it.long("arrivedAt"))
                 put("departedAt", it.longOrNull("departedAt"))
+                put("sweeping", it.long("sweeping"))
                 put("id", visitIds.getValue(it.long("id")))
             }))
         }
@@ -250,7 +252,7 @@ internal class Migration13To14(
             "CREATE TABLE IF NOT EXISTS `run_crew` (`runId` TEXT NOT NULL, `position` INTEGER NOT NULL, `personId` TEXT, `name` TEXT NOT NULL, `interiorPace` INTEGER NOT NULL, `exteriorPace` INTEGER NOT NULL, `counts` TEXT NOT NULL, `startMs` INTEGER NOT NULL, `endMs` INTEGER, `away` TEXT NOT NULL, `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, FOREIGN KEY(`runId`) REFERENCES `runs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`personId`) REFERENCES `people`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
             "CREATE INDEX IF NOT EXISTS `index_run_crew_runId` ON `run_crew` (`runId`)",
             "CREATE INDEX IF NOT EXISTS `index_run_crew_personId` ON `run_crew` (`personId`)",
-            "CREATE TABLE IF NOT EXISTS `visits` (`jobName` TEXT NOT NULL, `jobId` TEXT, `arrivedAt` INTEGER NOT NULL, `departedAt` INTEGER, `id` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `visits` (`jobName` TEXT NOT NULL, `jobId` TEXT, `arrivedAt` INTEGER NOT NULL, `departedAt` INTEGER, `id` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `sweeping` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
             "CREATE INDEX IF NOT EXISTS `index_visits_arrivedAt` ON `visits` (`arrivedAt`)",
             "CREATE INDEX IF NOT EXISTS `index_visits_jobName` ON `visits` (`jobName`)",
             "CREATE INDEX IF NOT EXISTS `index_visits_jobId` ON `visits` (`jobId`)",

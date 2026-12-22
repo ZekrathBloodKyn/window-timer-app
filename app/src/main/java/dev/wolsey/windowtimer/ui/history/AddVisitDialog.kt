@@ -48,6 +48,7 @@ fun AddVisitDialog(
     var peopleIds by remember { mutableStateOf(emptyList<String>()) }
     var arrivedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var departedAt by remember { mutableStateOf<Long?>(null) }
+    var sweeping by remember { mutableStateOf(false) }
     var pickingArrivalDate by remember { mutableStateOf(false) }
     var pickingArrivalTime by remember { mutableStateOf(false) }
     var pickingDeparture by remember { mutableStateOf(false) }
@@ -114,6 +115,8 @@ fun AddVisitDialog(
                     }
                 }
 
+                SweepingSwitch(sweeping) { sweeping = it }
+
                 val problem = when {
                     arrivalInFuture -> "Arrival is in the future"
                     departureBeforeArrival -> "Departure is before arrival"
@@ -138,7 +141,8 @@ fun AddVisitDialog(
                             jobName = name.trim(),
                             arrivedAt = arrivedAt,
                             departedAt = departedAt,
-                            people = Visit.peopleOf(peopleIds)
+                            people = Visit.peopleOf(peopleIds),
+                            sweeping = sweeping
                         )
                     )
                 }

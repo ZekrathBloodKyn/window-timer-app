@@ -163,6 +163,16 @@ class SyncTest {
     }
 
     @Test
+    fun aSweepingVisitStaysOneAndOldRecordsAreNot() {
+        val visit = VisitRow("smith house", null, 1000L, 2000L, "visitaaaaaaaaaa", editedAt = 3, sweeping = true)
+        val sent = SyncJson.visit(VisitWithPeople(visit, emptyList()))
+        assertEquals(true, SyncJson.visitFrom(fromServer(sent)).first.sweeping)
+        // A record from before the field existed has none: an ordinary visit.
+        sent.remove("sweeping")
+        assertEquals(false, SyncJson.visitFrom(fromServer(sent)).first.sweeping)
+    }
+
+    @Test
     fun aCrewCarriesItsMembersInOrder() {
         val crew = SavedCrewRow("Us", "crewaaaaaaaaaaa", editedAt = 4)
         val members = listOf(

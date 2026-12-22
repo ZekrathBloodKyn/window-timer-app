@@ -66,6 +66,10 @@ interface VisitDao {
     @Query("UPDATE visits SET deleted = 1, editedAt = :at, dirty = 1 WHERE id = :id")
     suspend fun markDeleted(id: String, at: Long)
 
+    /** Marks a visit as a sweeping visit, or not, changed at [at]. */
+    @Query("UPDATE visits SET sweeping = :sweeping, editedAt = :at, dirty = 1 WHERE id = :id")
+    suspend fun setSweeping(id: String, sweeping: Boolean, at: Long)
+
     @Insert
     suspend fun insertPeople(rows: List<VisitPersonRow>)
 

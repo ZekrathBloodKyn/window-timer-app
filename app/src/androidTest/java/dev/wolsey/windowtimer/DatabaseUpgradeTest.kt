@@ -345,6 +345,51 @@ class DatabaseUpgradeTest {
         helper.runMigrationsAndValidate(name, 7, true, *migrations).close()
     }
 
+    @Test
+    fun aSweepingVisitStaysOneThroughTheTextIdUpgrade() {
+        val name = dbName("thirteen-sweeping")
+        helper.createDatabase(name, 13).apply {
+            execSQL("INSERT INTO visits (jobName, arrivedAt, departedAt, sweeping, id) VALUES ('Smith House', 1000, 5000, 1, 4)")
+            execSQL("INSERT INTO visits (jobName, arrivedAt, departedAt, sweeping, id) VALUES ('Jones', 6000, NULL, 0, 5)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 14, true, *migrations).close()
+
+        val db = open(name)
+        try {
+            runBlocking {
+                val visits = db.visitDao().observeAll().first().map { it.toVisit() }.associateBy { it.jobName }
+                assertEquals(true, visits.getValue("Smith House").sweeping)
+                assertEquals(5000L, visits.getValue("Smith House").departedAt)
+                assertEquals(false, visits.getValue("Jones").sweeping)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun visitsFromVersionTwelveAreNotSweeping() {
+        val name = dbName("twelve-visit")
+        helper.createDatabase(name, 12).apply {
+            execSQL("INSERT INTO visits (jobName, arrivedAt, departedAt) VALUES ('Smith House', 1000, 5000)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 13, true, *migrations).close()
+
+        val db = open(name)
+        try {
+            runBlocking {
+                val visit = db.visitDao().observeAll().first().single().toVisit()
+                assertEquals("Smith House", visit.jobName)
+                assertEquals(5000L, visit.departedAt)
+                assertEquals(false, visit.sweeping)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     /**
      * The upgrade steps written by hand; Room supplies the automatic ones. The step to 14
      * rewrites settings files of the test's own, never the app's.

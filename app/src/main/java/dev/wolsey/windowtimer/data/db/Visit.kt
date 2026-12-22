@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -9,7 +10,8 @@ import androidx.room.Relation
 
 /**
  * Time spent at a job: when you arrived and, once marked, when you left, and who was there.
- * Stored as a [VisitRow] and one [VisitPersonRow] per person; visits saved before people
+ * A sweeping visit is time spent sweeping rather than on windows, so it's left out of the
+ * on-site pace. Stored as a [VisitRow] and one [VisitPersonRow] per person; visits saved before people
  * were recorded have none.
  */
 data class Visit(
@@ -17,6 +19,7 @@ data class Visit(
     val arrivedAt: Long,           // epoch millis
     val departedAt: Long? = null,  // null until departure is marked
     val people: List<VisitPerson> = emptyList(),
+    val sweeping: Boolean = false,
     /** "" until it's saved. */
     val id: String = ""
 ) {
@@ -30,7 +33,8 @@ data class Visit(
     fun personIdsOr(ownerId: String): List<String> = if (people.isEmpty()) listOf(ownerId) else personIds
 
     /** The row to store, for the job [jobId] and changed at [editedAt]. */
-    fun toRow(jobId: String?, editedAt: Long) = VisitRow(jobName, jobId, arrivedAt, departedAt, id, editedAt)
+    fun toRow(jobId: String?, editedAt: Long) =
+        VisitRow(jobName, jobId, arrivedAt, departedAt, id, editedAt, sweeping = sweeping)
 
     companion object {
         /** The people with these ids, each once; their names are filled in when saved. */
@@ -60,7 +64,8 @@ data class VisitRow(
     @PrimaryKey val id: String,
     val editedAt: Long = 0L,
     val deleted: Boolean = false,
-    val dirty: Boolean = true
+    val dirty: Boolean = true,
+    @ColumnInfo(defaultValue = "0") val sweeping: Boolean = false
 )
 
 /** One person at a visit. Deleting the visit's row removes it. */
@@ -90,6 +95,7 @@ data class VisitWithPeople(
     fun toVisit(jobName: String = visit.jobName) = Visit(
         jobName, visit.arrivedAt, visit.departedAt,
         people.sortedBy { it.position }.map { VisitPerson(it.personId, it.name) },
+        visit.sweeping,
         visit.id
     )
 }

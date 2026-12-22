@@ -21,6 +21,10 @@ import dev.wolsey.windowtimer.ui.history.matchesTypes
 import dev.wolsey.windowtimer.ui.history.narrowed
 import dev.wolsey.windowtimer.ui.history.runTypes
 import dev.wolsey.windowtimer.ui.history.timeRangeFor
+import dev.wolsey.windowtimer.ui.history.visitText
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 import java.time.DayOfWeek
 import java.time.ZoneOffset
 import junit.framework.TestCase.assertEquals
@@ -224,5 +228,14 @@ class HistoryTest {
         assertEquals(day(2026, 11, 6), r.endMillis)
         assertEquals(true, (b + 5 * 3_600_000L) in r)
         assertEquals(false, day(2026, 11, 6) in r)
+    }
+
+    @Test
+    fun aSweepingVisitSaysSoInHistory() {
+        val format = SimpleDateFormat("h:mm a", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val visit = Visit(jobName = "A", arrivedAt = 9 * 3_600_000L, departedAt = 10 * 3_600_000L, sweeping = true)
+        assertEquals("Sweeping · On site 9:00 AM – 10:00 AM (1:00:00)", visitText(visit, format))
+        assertEquals("Sweeping · Arrived 9:00 AM · still on site", visitText(visit.copy(departedAt = null), format))
+        assertEquals("On site 9:00 AM – 10:00 AM (1:00:00)", visitText(visit.copy(sweeping = false), format))
     }
 }

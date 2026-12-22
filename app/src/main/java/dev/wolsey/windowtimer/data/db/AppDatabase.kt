@@ -28,6 +28,7 @@ import kotlinx.coroutines.runBlocking
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 12, to = 13),
         AutoMigration(from = 14, to = 15),
     ],
     exportSchema = true

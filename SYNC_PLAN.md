@@ -183,14 +183,18 @@ below:
   gets linked when a job with that name is saved, or when a job is renamed to it. Lists
   show the job's current name. A deleted job's runs keep their link and show its last name.
 - `run_crew` and `visit_people` keep numeric row ids; they're never shared.
-- Checked: `DatabaseUpgradeTest` (version 12 data covering every kind of reference and the
-  settings, plus versions 1 and 11 through to 13), `IdRewriteTest`, and the app upgrading
+- Checked: `DatabaseUpgradeTest` (version 13 data covering every kind of reference and the
+  settings, plus versions 1 and 11 through to 14), `IdRewriteTest`, and the app upgrading
   itself on the emulator from a copy of real phone data (2026-12-22: 109 runs, 63 jobs, 109
   visits; every row and reference matched, the last crew setting followed, every screen
   opened). The copy was deleted afterwards.
+- **Merged with master's sweeping visits (2026-12-22).** Master's version 13 adds
+  `visits.sweeping`; this upgrade became 13 to 14 and carries it through the visits rebuild.
+  It syncs as the visit's `sweeping` field (server migration `1798000006_visit_sweeping.js`).
 
 The database was at version 12. A run's crew, who was at a visit and a saved crew's members
 were already in their own tables, linked by real columns. What changed:
+
 
 ### New ids
 

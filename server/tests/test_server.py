@@ -250,6 +250,14 @@ def main():
     status, body = call("GET", records("jobs", bob, "?sort=updated,id&perPage=1"), token=bob)
     check("records page by updated then id", status == 200 and body["totalPages"] == 2, body)
 
+    print("\n-- visits")
+    visit = new_id()
+    expect("a sweeping visit is saved",
+           call("POST", records("visits", alice), {"id": visit, "jobName": "Smith", "arrivedAt": t0,
+                "departedAt": 0, "people": [], "sweeping": True, "editedAt": t0}, alice), 200)
+    status, body = call("GET", records("visits", bob, f"/{visit}"), token=bob)
+    check("…and reads back as one", body.get("sweeping") is True, body)
+
     print("\n-- saving a run with its crew in one request")
     run, run2 = new_id(), new_id()
 

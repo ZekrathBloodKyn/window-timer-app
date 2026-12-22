@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 15,
-    "identityHash": "fbbc92f53f4f44f70deec929fafe5026",
+    "identityHash": "a3e0afb00e7d0d0a4512d0a8dd6323c3",
     "entities": [
       {
         "tableName": "jobs",
@@ -344,7 +344,7 @@
       },
       {
         "tableName": "visits",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`jobName` TEXT NOT NULL, `jobId` TEXT, `arrivedAt` INTEGER NOT NULL, `departedAt` INTEGER, `id` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`jobName` TEXT NOT NULL, `jobId` TEXT, `arrivedAt` INTEGER NOT NULL, `departedAt` INTEGER, `id` TEXT NOT NULL, `editedAt` INTEGER NOT NULL, `deleted` INTEGER NOT NULL, `dirty` INTEGER NOT NULL, `sweeping` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "jobName",
@@ -391,6 +391,13 @@
             "columnName": "dirty",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "sweeping",
+            "columnName": "sweeping",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -918,7 +925,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fbbc92f53f4f44f70deec929fafe5026')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a3e0afb00e7d0d0a4512d0a8dd6323c3')"
     ]
   }
 }
