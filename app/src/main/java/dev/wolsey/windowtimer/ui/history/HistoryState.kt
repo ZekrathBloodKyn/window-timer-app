@@ -17,14 +17,14 @@ data class HistoryFilterState(
     val preset: TimeFramePreset = TimeFramePreset.LAST_30,
     val customFrom: Long = 0L,
     val customTo: Long = 0L,
-    /** -2 = not chosen yet (start on the owner), -1 = everyone. */
-    val personId: Long = NOT_CHOSEN,
+    /** [NOT_CHOSEN] = not chosen yet (start on the owner); [EVERYONE] = everyone. */
+    val personId: String = NOT_CHOSEN,
     /** Empty = all types. */
-    val typeIds: Set<Long> = emptySet()
+    val typeIds: Set<String> = emptySet()
 ) {
     companion object {
-        const val NOT_CHOSEN = -2L
-        const val EVERYONE = -1L
+        const val NOT_CHOSEN = ""
+        const val EVERYONE = "*"
     }
 }
 
@@ -47,24 +47,24 @@ data class HistoryUiState(
     /** The chosen jobs that still have entries; empty = all jobs. */
     val activeJobs: List<String>,
     /** The types any run has, as (id, name), to choose from. */
-    val typeOptions: List<Pair<Long, String>>,
+    val typeOptions: List<Pair<String, String>>,
     /** The chosen types that some run still has; empty = all types. */
-    val activeTypes: List<Pair<Long, String>>,
+    val activeTypes: List<Pair<String, String>>,
     val range: TimeRange?,
     /** The person chosen, or null for everyone (or when there's only one person). */
     val activePerson: Person?,
-    val ownerId: Long,
+    val ownerId: String,
     /** The entries that match the filters, narrowed to the runs that match. */
     val shown: List<HistoryEntry>,
     /** Averages over the runs shown; null with none. */
     val summary: RunSummary?,
     /** Each visit's windows, over all its runs. */
-    val visitWindowTotals: Map<Long, Int>,
+    val visitWindowTotals: Map<String, Int>,
     val filtersOpen: Boolean,
     val summaryOpen: Boolean
 ) {
     /** Names of people at an entry, by id; empty with only one person, as they add nothing. */
-    fun names(ids: List<Long>): List<String> =
+    fun names(ids: List<String>): List<String> =
         if (data.people.size < 2) emptyList()
         else ids.mapNotNull { id -> data.people.firstOrNull { it.id == id }?.name }
 
@@ -108,8 +108,8 @@ fun historyUiState(
     val activeTypeIds = activeTypes.map { it.first }.toSet()
     val range = timeRangeFor(filters.preset, filters.customFrom, filters.customTo, now)
     val people = data.people
-    val ownerId = people.firstOrNull { it.isOwner }?.id ?: 0L
-    // With more than one person, start on the owner. Choosing "Everyone" is remembered as -1.
+    val ownerId = people.firstOrNull { it.isOwner }?.id.orEmpty()
+    // With more than one person, start on the owner. Choosing "Everyone" is remembered.
     // A person who has been deleted also falls back to the owner.
     val activePerson = when {
         people.size < 2 || filters.personId == HistoryFilterState.EVERYONE -> null
@@ -156,7 +156,7 @@ data class DialogChoices(
     val people: List<Person> = emptyList(),
     val jobs: List<Job> = emptyList(),
     val crews: List<SavedCrew> = emptyList(),
-    val lastCrewIds: List<Long> = emptyList()
+    val lastCrewIds: List<String> = emptyList()
 ) {
     val standard: WindowType? get() = types.firstOrNull { it.isStandard }
 }

@@ -89,7 +89,7 @@ internal val MIGRATION_11_12 = object : Migration(11, 12) {
                 insert(db, "run_crew", ContentValues().apply {
                     put("runId", runId)
                     put("position", i)
-                    put("personId", linked(m.personId))
+                    put("personId", m.personId.toLongOrNull()?.let(::linked))
                     put("name", m.name)
                     put("interiorPace", m.interiorPace)
                     put("exteriorPace", m.exteriorPace)

@@ -39,7 +39,7 @@ fun CrewDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (crew.id == 0L) "New crew" else "Edit crew") },
+        title = { Text(if (crew.id.isEmpty()) "New crew" else "Edit crew") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(

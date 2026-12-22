@@ -26,22 +26,22 @@ class EstimateTest {
 
     @Test
     fun standardInteriorWindowsTakeOneHourPer24() {
-        val counts = listOf(TypeCount(1, "Standard", interior = 24, exterior = 0))
+        val counts = listOf(TypeCount("1", "Standard", interior = 24, exterior = 0))
         Assert.assertEquals(3_600_000L, totalMillis(counts, types))
     }
 
     @Test
     fun typesAreAddedAtTheirOwnPace() {
         val counts = listOf(
-            TypeCount(1, "Standard", interior = 24, exterior = 0),  // 1 hour
-            TypeCount(2, "French", interior = 0, exterior = 11)     // 1 hour
+            TypeCount("1", "Standard", interior = 24, exterior = 0),  // 1 hour
+            TypeCount("2", "French", interior = 0, exterior = 11)     // 1 hour
         )
         Assert.assertEquals(7_200_000L, totalMillis(counts, types))
     }
 
     @Test
     fun deletedTypeIsTimedAtTheStandardPace() {
-        val counts = listOf(TypeCount(99, "Gone", interior = 22, exterior = 0))
+        val counts = listOf(TypeCount("99", "Gone", interior = 22, exterior = 0))
         Assert.assertEquals(3_300_000L, totalMillis(counts, types))   // 22 / 24 hour
     }
 
@@ -131,15 +131,15 @@ class EstimateTest {
 
     @Test
     fun interiorMillisSplitsTheEstimateAndAddsBackUp() {
-        val standard = WindowType("Standard", 24, 22, true, 1)
+        val standard = WindowType("Standard", 24, 22, true, "1")
         val types = listOf(standard)
 
-        val both = listOf(TypeCount(1, "Standard", 24, 22))
+        val both = listOf(TypeCount("1", "Standard", 24, 22))
         assertEquals(hour, interiorMillis(both, types, emptyList()))
         assertEquals(2 * hour, totalMillis(both, types, emptyList()))
 
-        assertEquals(0L, interiorMillis(listOf(TypeCount(1, "Standard", 0, 22)), types, emptyList()))
-        val interiorOnly = listOf(TypeCount(1, "Standard", 12, 0))
+        assertEquals(0L, interiorMillis(listOf(TypeCount("1", "Standard", 0, 22)), types, emptyList()))
+        val interiorOnly = listOf(TypeCount("1", "Standard", 12, 0))
         assertEquals(totalMillis(interiorOnly, types, emptyList()), interiorMillis(interiorOnly, types, emptyList()))
     }
 

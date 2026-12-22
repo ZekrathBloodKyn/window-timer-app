@@ -63,7 +63,7 @@ fun TimerScreen(
     var confirmCancel by remember { mutableStateOf(false) }
     var showFinish by remember { mutableStateOf(false) }
     var finishElapsedMs by remember { mutableLongStateOf(0L) }
-    var counterFor by remember { mutableStateOf<Pair<Long, WindowKind>?>(null) }
+    var counterFor by remember { mutableStateOf<Pair<String, WindowKind>?>(null) }
     var editingPlan by remember { mutableStateOf(false) }
     val visitTimeFormat = remember { SimpleDateFormat("EEE h:mm a", Locale.getDefault()) }
 

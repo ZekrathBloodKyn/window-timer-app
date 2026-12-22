@@ -75,11 +75,11 @@ data class TimerUiState(
     /** The picked people who still exist. */
     val crew: List<Person>,
     /** The crew's arrival and leaving times, as entered (picked clock times not yet fixed). */
-    val presence: Map<Long, Availability>,
+    val presence: Map<String, Availability>,
     /** [presence] as offsets from the timer's start, for the estimate. */
-    val offsets: Map<Long, Availability>,
+    val offsets: Map<String, Availability>,
     /** Who has "times unknown" switched on. */
-    val unknownIds: Set<Long>,
+    val unknownIds: Set<String>,
     val counts: List<TypeCount>,
     val interiorCount: Int,
     val exteriorCount: Int,
@@ -134,7 +134,7 @@ fun timerUiState(
         crew = crew,
         presence = presence,
         offsets = offsets,
-        unknownIds = run.unknownIds.split(',').mapNotNull { it.toLongOrNull() }.toSet(),
+        unknownIds = run.unknownIds.split(',').filter { it.isNotEmpty() }.toSet(),
         counts = counts,
         interiorCount = interiorCount,
         exteriorCount = exteriorCount,

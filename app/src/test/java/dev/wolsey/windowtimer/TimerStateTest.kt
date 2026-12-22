@@ -30,7 +30,7 @@ class TimerStateTest {
     private val data = TimerData(types = types, people = listOf(me, sam))
 
     private fun inputs(
-        interior: String = "", crew: List<Long> = listOf(me.id), name: String = "",
+        interior: String = "", crew: List<String> = listOf(me.id), name: String = "",
         availability: String = "", unknown: String = "", stopwatch: Boolean = false
     ) = TimerInputs().let {
         it.copy(
@@ -84,10 +84,10 @@ class TimerStateTest {
     fun theCrewIsOnlyPeopleWhoStillExist() {
         // 99 was deleted, so its times are dropped. Sam arrives half an hour in.
         val times = AvailabilityCodec.encode(
-            mapOf(sam.id to Availability(startMs = 30 * 60_000L), 99L to Availability(startMs = 60_000L))
+            mapOf(sam.id to Availability(startMs = 30 * 60_000L), "99" to Availability(startMs = 60_000L))
         )
         val s = timerUiState(
-            inputs(interior = "42", crew = listOf(me.id, sam.id, 99L), availability = times),
+            inputs(interior = "42", crew = listOf(me.id, sam.id, "99"), availability = times),
             ServiceState(), data, 0L, plan
         )
 
@@ -98,13 +98,13 @@ class TimerStateTest {
 
     @Test
     fun unknownTimesAreReadFromTheirText() {
-        val s = timerUiState(inputs(unknown = "2,x,5"), ServiceState(), data, 0L, plan)
-        assertEquals(setOf(2L, 5L), s.unknownIds)
+        val s = timerUiState(inputs(unknown = "b2,,b5"), ServiceState(), data, 0L, plan)
+        assertEquals(setOf("b2", "b5"), s.unknownIds)
     }
 
     @Test
     fun aSavedJobMatchesItsNameIgnoringCaseAndSpaces() {
-        val job = Job(name = "Smith House", interior = 1, exterior = 0, savedAt = 0L, id = 7)
+        val job = Job(name = "Smith House", interior = 1, exterior = 0, savedAt = 0L, id = "7")
         val withJob = data.copy(jobs = listOf(job))
 
         assertEquals(job, timerUiState(inputs(name = " smith house "), ServiceState(), withJob, 0L, plan).existingJob)

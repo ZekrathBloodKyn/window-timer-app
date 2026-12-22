@@ -8,7 +8,7 @@ import org.json.JSONObject
 /** How many interior and exterior windows of one type. The name is kept with the
  *  counts so history still reads correctly if the type is later renamed or deleted. */
 data class TypeCount(
-    val typeId: Long,
+    val typeId: String,
     val name: String,
     val interior: Int,
     val exterior: Int
@@ -40,7 +40,7 @@ object Breakdown {
             val array = JSONArray(text)
             List(array.length()) { i ->
                 val o = array.getJSONObject(i)
-                TypeCount(o.getLong("id"), o.getString("name"), o.getInt("int"), o.getInt("ext"))
+                TypeCount(o.get("id").toString(), o.getString("name"), o.getInt("int"), o.getInt("ext"))
             }
         } catch (_: JSONException) {
             emptyList()
@@ -66,7 +66,7 @@ object Breakdown {
         if (decoded.isNotEmpty()) return decoded
         if (interior + exterior == 0) return emptyList()
         return listOf(
-            TypeCount(standard?.id ?: 0L, standard?.name ?: "Standard", interior, exterior)
+            TypeCount(standard?.id.orEmpty(), standard?.name ?: "Standard", interior, exterior)
         )
     }
 

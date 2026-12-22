@@ -15,7 +15,7 @@ class StatsTest {
 
     @Test
     fun summaryForEveryoneUsesCrewAndPerPersonPace() {
-        val s = summarize(listOf(crewRun(), soloRun()), null, ownerId = 1)!!
+        val s = summarize(listOf(crewRun(), soloRun()), null, ownerId = "1")!!
         assertEquals(2, s.count)
         assertEquals(18.0, s.overallPace!!, 0.001)     // 36 windows in 2 h
         assertEquals(12.0, s.perPersonPace!!, 0.001)   // 3 person-hours
@@ -23,12 +23,12 @@ class StatsTest {
 
     @Test
     fun summaryForOnePersonOnlyCountsTheirRunsAndWindows() {
-        val sam = summarize(listOf(crewRun(), soloRun()), 2L, ownerId = 1)!!
+        val sam = summarize(listOf(crewRun(), soloRun()), "2", ownerId = "1")!!
         assertEquals(1, sam.count)
         assertEquals(10.0, sam.overallPace!!, 0.001)
 
         // The solo run has no crew record, so it counts as the owner's.
-        val me = summarize(listOf(crewRun(), soloRun()), 1L, ownerId = 1)!!
+        val me = summarize(listOf(crewRun(), soloRun()), "1", ownerId = "1")!!
         assertEquals(2, me.count)
         assertEquals(13.0, me.overallPace!!, 0.001)    // 26 windows in 2 h
     }
@@ -41,11 +41,11 @@ class StatsTest {
             soloRun().copy(startedAt = monday + 14 * 3_600_000L),  // 12, same day
             soloRun().copy(startedAt = day(2026, 11, 12) + 3_600_000L)  // 12, Thursday
         )
-        val s = summarize(runs, null, ownerId = 1, zone = ZoneOffset.UTC)!!
+        val s = summarize(runs, null, ownerId = "1", zone = ZoneOffset.UTC)!!
         assertEquals(2, s.workDays)                    // Tue and Wed had no runs
         assertEquals(24.0, s.windowsPerDay!!, 0.001)   // 48 windows over 2 days
 
-        val sam = summarize(runs, 2L, ownerId = 1, zone = ZoneOffset.UTC)!!
+        val sam = summarize(runs, "2", ownerId = "1", zone = ZoneOffset.UTC)!!
         assertEquals(1, sam.workDays)
         assertEquals(10.0, sam.windowsPerDay!!, 0.001)
     }
@@ -53,28 +53,28 @@ class StatsTest {
     @Test
     fun onSitePaceUsesVisitTimeAndCountsEachVisitOnce() {
         val twoHours = 2 * 3_600_000L
-        val visit = Visit("A", arrivedAt = 0L, departedAt = twoHours, id = 5)
-        val run = crewRun().copy(visitId = 5)
+        val visit = Visit("A", arrivedAt = 0L, departedAt = twoHours, id = "5")
+        val run = crewRun().copy(visitId = "5")
 
         // 24 windows over 2 hours on site
-        val one = summarize(listOf(run), null, 1, mapOf(5L to visit))!!
+        val one = summarize(listOf(run), null, "1", mapOf("5" to visit))!!
         assertEquals(12.0, one.visitPace!!, 0.001)
 
         // Two runs in the same visit: 48 windows, and the 2 hours count once
-        val two = summarize(listOf(run, run.copy(id = 2)), null, 1, mapOf(5L to visit))!!
+        val two = summarize(listOf(run, run.copy(id = "2")), null, "1", mapOf("5" to visit))!!
         assertEquals(24.0, two.visitPace!!, 0.001)
 
         // One person's share: Sam did 10 of the 24
-        val sam = summarize(listOf(run), 2L, 1, mapOf(5L to visit))!!
+        val sam = summarize(listOf(run), "2", "1", mapOf("5" to visit))!!
         assertEquals(5.0, sam.visitPace!!, 0.001)
     }
 
     @Test
     fun onSitePaceIsMissingWithoutAFinishedVisit() {
-        val open = Visit("A", arrivedAt = 0L, departedAt = null, id = 5)
-        val run = crewRun().copy(visitId = 5)
-        assertEquals(null, summarize(listOf(run), null, 1, mapOf(5L to open))!!.visitPace)
-        assertEquals(null, summarize(listOf(run), null, 1)!!.visitPace)
+        val open = Visit("A", arrivedAt = 0L, departedAt = null, id = "5")
+        val run = crewRun().copy(visitId = "5")
+        assertEquals(null, summarize(listOf(run), null, "1", mapOf("5" to open))!!.visitPace)
+        assertEquals(null, summarize(listOf(run), null, "1")!!.visitPace)
     }
 
     @Test

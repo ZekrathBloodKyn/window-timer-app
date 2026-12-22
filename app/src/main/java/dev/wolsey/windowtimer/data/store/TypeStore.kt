@@ -1,10 +1,12 @@
 package dev.wolsey.windowtimer.data.store
 
 import android.content.Context
-import android.database.sqlite.SQLiteConstraintException
+import androidx.room.withTransaction
 import dev.wolsey.windowtimer.data.PaceSettings
 import dev.wolsey.windowtimer.data.db.AppDatabase
+import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.WindowType
+import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
 object TypeStore {
@@ -28,23 +30,28 @@ object TypeStore {
                 name = "Standard",
                 interiorPace = pace.interior,
                 exteriorPace = pace.exterior,
-                isStandard = true
+                isStandard = true,
+                id = Ids.new(),
+                editedAt = EditClock.now()
             )
         )
     }
 
     /** Adds or updates a type. Returns false if another type already has that name. */
     suspend fun save(context: Context, type: WindowType): Boolean = outlivingCaller(context) {
-        val dao = AppDatabase.get(context).windowTypeDao()
-        try {
-            if (type.id == 0L) dao.insert(type) else dao.update(type)
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            val clash = db.windowTypeDao().findByName(type.name)
+            if (clash != null && clash.id != type.id) return@withTransaction false
+            val stamped = type.copy(editedAt = EditClock.now(), dirty = true)
+            if (type.id.isEmpty()) db.windowTypeDao().insert(stamped.copy(id = Ids.new()))
+            else db.windowTypeDao().update(stamped)
             true
-        } catch (e: SQLiteConstraintException) {
-            false
         }
     }
 
+    /** Marks a type deleted. Counts saved with it keep its name. Standard can't be deleted. */
     suspend fun delete(context: Context, type: WindowType): Unit = outlivingCaller(context) {
-        AppDatabase.get(context).windowTypeDao().deleteById(type.id)
+        AppDatabase.get(context).windowTypeDao().markDeleted(type.id, EditClock.now())
     }
 }

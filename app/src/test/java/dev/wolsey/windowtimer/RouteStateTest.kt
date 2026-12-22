@@ -11,13 +11,13 @@ import org.junit.Test
 
 /** What the Route screen shows. */
 class RouteStateTest {
-    private fun job(name: String, address: String = "$name St", id: Long) =
+    private fun job(name: String, address: String = "$name St", id: String) =
         Job(name = name, interior = 1, exterior = 0, savedAt = 0L, address = address, id = id)
 
-    private val a = job("A", id = 1)
-    private val b = job("B", id = 2)
-    private val c = job("C", id = 3)
-    private val noAddress = job("D", address = "", id = 4)
+    private val a = job("A", id = "1")
+    private val b = job("B", id = "2")
+    private val c = job("C", id = "3")
+    private val noAddress = job("D", address = "", id = "4")
     private val jobs = listOf(a, b, c, noAddress)
 
     private fun state(route: List<String>, places: List<GeoPlace> = emptyList(), search: String = "") =

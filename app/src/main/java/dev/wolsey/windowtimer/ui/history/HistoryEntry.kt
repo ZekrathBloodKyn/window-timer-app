@@ -72,10 +72,10 @@ val HistoryEntry.shownRuns: List<Run>
  * visit keeps only the runs that match, and is hidden when none do.
  */
 fun HistoryEntry.narrowed(
-    typeIds: Set<Long>,
+    typeIds: Set<String>,
     standard: WindowType?,
-    personId: Long?,
-    ownerId: Long
+    personId: String?,
+    ownerId: String
 ): HistoryEntry? {
     fun Run.matches() = matchesTypes(typeIds, standard) && matchesPerson(personId, ownerId)
     return when (this) {
@@ -100,17 +100,17 @@ fun HistoryEntry.matchesJobs(jobs: Collection<String>): Boolean =
  * True when [personId] worked the run, or was at the visit; null means everyone. Runs and
  * visits saved without anyone recorded count as the owner's.
  */
-fun HistoryEntry.matchesPerson(personId: Long?, ownerId: Long): Boolean = when (this) {
+fun HistoryEntry.matchesPerson(personId: String?, ownerId: String): Boolean = when (this) {
     is HistoryEntry.RunEntry -> run.matchesPerson(personId, ownerId)
     is HistoryEntry.MultiRunVisitEntry -> runs.any { it.matchesPerson(personId, ownerId) }
     is HistoryEntry.VisitEntry -> personId == null || personId in visit.personIdsOr(ownerId)
 }
 
-private fun Run.matchesPerson(personId: Long?, ownerId: Long): Boolean =
+private fun Run.matchesPerson(personId: String?, ownerId: String): Boolean =
     personId == null || shares(ownerId).any { it.personId == personId }
 
 /** The types this run actually did windows of. Runs saved before types existed count as Standard. */
-private fun Run.doneTypeIds(standard: WindowType?): Set<Long> =
+private fun Run.doneTypeIds(standard: WindowType?): Set<String> =
     Breakdown.resolve(breakdown, interior, exterior, standard)
         .filter { it.windows > 0 }
         .map { it.typeId }
@@ -121,9 +121,9 @@ private fun Run.doneTypeIds(standard: WindowType?): Set<Long> =
  * exist come first, in the order of [types] and under their current names; types that have
  * since been deleted follow under the name saved with the run.
  */
-fun runTypes(runs: List<Run>, types: List<WindowType>): List<Pair<Long, String>> {
+fun runTypes(runs: List<Run>, types: List<WindowType>): List<Pair<String, String>> {
     val standard = types.firstOrNull { it.isStandard }
-    val savedNames = mutableMapOf<Long, String>()
+    val savedNames = mutableMapOf<String, String>()
     runs.forEach { run ->
         Breakdown.resolve(run.breakdown, run.interior, run.exterior, standard)
             .filter { it.windows > 0 }
@@ -140,11 +140,11 @@ fun runTypes(runs: List<Run>, types: List<WindowType>): List<Pair<Long, String>>
  * True when the entry has a run that did at least one window of any of the chosen types; an
  * empty choice means all types. Visits without a run have no windows, so a type filter hides them.
  */
-fun HistoryEntry.matchesTypes(typeIds: Set<Long>, standard: WindowType?): Boolean = when (this) {
+fun HistoryEntry.matchesTypes(typeIds: Set<String>, standard: WindowType?): Boolean = when (this) {
     is HistoryEntry.RunEntry -> run.matchesTypes(typeIds, standard)
     is HistoryEntry.MultiRunVisitEntry -> runs.any { it.matchesTypes(typeIds, standard) }
     is HistoryEntry.VisitEntry -> typeIds.isEmpty()
 }
 
-private fun Run.matchesTypes(typeIds: Set<Long>, standard: WindowType?): Boolean =
+private fun Run.matchesTypes(typeIds: Set<String>, standard: WindowType?): Boolean =
     typeIds.isEmpty() || doneTypeIds(standard).any { it in typeIds }

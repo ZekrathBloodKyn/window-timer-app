@@ -1,17 +1,22 @@
 package dev.wolsey.windowtimer.data.store
 
 import android.content.Context
-import android.database.sqlite.SQLiteConstraintException
 import androidx.core.content.edit
+import androidx.room.withTransaction
 import dev.wolsey.windowtimer.data.PaceSettings
 import dev.wolsey.windowtimer.data.db.AppDatabase
+import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.Person
+import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
 object PersonStore {
+
+    // Also read by the upgrade to database version 13 (Migration12To13), which rewrites it.
     private const val PREFS = "crew"
     private const val KEY_LAST = "last"
 
+    /** Everyone who isn't deleted, the owner first. */
     fun people(context: Context): Flow<List<Person>> =
         AppDatabase.get(context).personDao().observeAll()
 
@@ -29,34 +34,49 @@ object PersonStore {
                 name = "Me",
                 interiorPace = standard?.interiorPace ?: pace.interior,
                 exteriorPace = standard?.exteriorPace ?: pace.exterior,
-                isOwner = true
+                isOwner = true,
+                id = Ids.new(),
+                editedAt = EditClock.now()
             )
         )
     }
 
-    /** Adds or updates a person. Returns false if another person already has that name. */
+    /** Adds or updates a person. Returns false if someone else already has that name. */
     suspend fun save(context: Context, person: Person): Boolean = outlivingCaller(context) {
-        val dao = AppDatabase.get(context).personDao()
-        try {
-            if (person.id == 0L) dao.insert(person) else dao.update(person)
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            val clash = db.personDao().findByName(person.name)
+            if (clash != null && clash.id != person.id) return@withTransaction false
+            val stamped = person.copy(editedAt = EditClock.now(), dirty = true)
+            if (person.id.isEmpty()) db.personDao().insert(stamped.copy(id = Ids.new()))
+            else db.personDao().update(stamped)
             true
-        } catch (_: SQLiteConstraintException) {
-            false
         }
     }
 
+    /**
+     * Marks someone deleted and takes them out of every saved crew. Their runs and visits
+     * keep them. The owner can't be deleted.
+     */
     suspend fun delete(context: Context, person: Person): Unit = outlivingCaller(context) {
-        AppDatabase.get(context).personDao().deleteById(person.id)
+        if (person.isOwner) return@outlivingCaller
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            val now = EditClock.now()
+            db.savedCrewDao().touchCrewsWith(person.id, now)
+            db.savedCrewDao().removePerson(person.id)
+            db.personDao().markDeleted(person.id, now)
+        }
     }
 
     /** The people who worked the last run, so the next one starts with the same crew. */
-    fun lastCrewIds(context: Context): List<Long> =
+    fun lastCrewIds(context: Context): List<String> =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_LAST, "").orEmpty()
             .split(',')
-            .mapNotNull { it.toLongOrNull() }
+            .filter { it.isNotBlank() }
 
-    fun saveLastCrew(context: Context, ids: List<Long>) {
+    fun saveLastCrew(context: Context, ids: List<String>) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY_LAST, ids.joinToString(","))
         }

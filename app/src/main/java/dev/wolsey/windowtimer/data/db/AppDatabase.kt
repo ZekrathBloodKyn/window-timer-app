@@ -1,12 +1,15 @@
 package dev.wolsey.windowtimer.data.db
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 
 @Database(
     entities = [
@@ -14,7 +17,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WindowType::class, Person::class, SavedCrewRow::class, SavedCrewMemberRow::class,
         GeoPlace::class, JobNote::class
     ],
-    version = 12,
+    version = AppDatabase.VERSION,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -55,14 +58,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** The version this build's entities describe. */
+        const val VERSION = 13
+
+        private const val NAME = "windowtimer.db"
+
         /** One shared database for the whole app, created the first time it's needed. */
         fun get(context: Context): AppDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "windowtimer.db"
-                ).addMigrations(MIGRATION_6_7, MIGRATION_11_12).build().also { instance = it }
+                    NAME
+                ).addMigrations(
+                    MIGRATION_6_7, MIGRATION_11_12, Migration12To13(context.applicationContext)
+                ).build().also { instance = it }
             }
+
+        /**
+         * Runs any pending upgrade now. Call before reading settings that hold record ids
+         * (the last crew, a run in progress): the upgrade to version 13 rewrites those, so
+         * they must not be read first. Only does work when the database file is older than
+         * this version; otherwise it's a quick look at the file's version number.
+         */
+        fun upgradeBeforeReadingSettings(context: Context) {
+            val file = context.getDatabasePath(NAME)
+            if (!file.exists()) return
+            val version = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY)
+                .use { it.version }
+            if (version >= VERSION) return
+            runBlocking(Dispatchers.IO) { get(context).openHelper.writableDatabase }
+        }
     }
 }

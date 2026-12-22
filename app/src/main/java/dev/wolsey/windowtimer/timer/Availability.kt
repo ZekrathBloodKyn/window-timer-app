@@ -69,7 +69,7 @@ const val MIN_GAP_MS = 30_000L
 /** Keeps the settings as one string so they survive rotation and leaving the screen. */
 object AvailabilityCodec {
 
-    fun encode(map: Map<Long, Availability>): String =
+    fun encode(map: Map<String, Availability>): String =
         map.filter { (_, a) ->
             a.startMs > 0 || a.endMs != null || a.startAt != null || a.endAt != null ||
                     a.joining || a.away.isNotEmpty()
@@ -79,11 +79,11 @@ object AvailabilityCodec {
                     a.away.joinToString(",") { "${it.fromMs}-${it.toMs}" }
         }
 
-    fun decode(text: String): Map<Long, Availability> =
+    fun decode(text: String): Map<String, Availability> =
         text.split(';').mapNotNull { part ->
             val fields = part.split(':')
             if (fields.size < 3) return@mapNotNull null
-            val id = fields[0].toLongOrNull() ?: return@mapNotNull null
+            val id = fields[0].takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             id to Availability(
                 startMs = fields[1].toLongOrNull() ?: 0L,
                 endMs = fields[2].toLongOrNull(),

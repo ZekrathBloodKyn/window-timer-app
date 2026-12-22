@@ -29,8 +29,8 @@ import dev.wolsey.windowtimer.data.db.Person
 @Composable
 fun CrewChips(
     people: List<Person>,
-    selectedIds: List<Long>,
-    onChange: (List<Long>) -> Unit,
+    selectedIds: List<String>,
+    onChange: (List<String>) -> Unit,
     enabled: Boolean,
     canEditTimes: (Person) -> Boolean = { false },
     onEditTimes: ((Person) -> Unit)? = null

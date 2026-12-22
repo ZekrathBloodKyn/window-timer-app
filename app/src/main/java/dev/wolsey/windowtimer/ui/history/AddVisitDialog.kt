@@ -45,7 +45,7 @@ fun AddVisitDialog(
     val format = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
 
     var name by remember { mutableStateOf("") }
-    var peopleIds by remember { mutableStateOf(emptyList<Long>()) }
+    var peopleIds by remember { mutableStateOf(emptyList<String>()) }
     var arrivedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var departedAt by remember { mutableStateOf<Long?>(null) }
     var pickingArrivalDate by remember { mutableStateOf(false) }

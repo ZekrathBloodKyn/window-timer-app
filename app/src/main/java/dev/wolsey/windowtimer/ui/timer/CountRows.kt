@@ -32,7 +32,7 @@ enum class WindowKind { INTERIOR, EXTERIOR }
 
 /** One window type's text boxes on the timer screen. */
 data class CountRow(
-    val typeId: Long,
+    val typeId: String,
     val name: String,
     val interior: String = "",
     val exterior: String = ""
@@ -58,7 +58,7 @@ fun TypeCountRows(
     types: List<WindowType>,
     onRowsChange: (List<CountRow>) -> Unit,
     enabled: Boolean,
-    onCount: ((typeId: Long, kind: WindowKind) -> Unit)? = null
+    onCount: ((typeId: String, kind: WindowKind) -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 

@@ -84,8 +84,8 @@ class ActiveRunTest {
         val inputs = RunInputs(
             jobName = "Smith House",
             address = "12 Oak St",
-            rows = listOf(CountRow(1L, "Standard", "20", "18"), CountRow(2L, "French", "", "4")),
-            crewIds = listOf(1L, 3L),
+            rows = listOf(CountRow("1", "Standard", "20", "18"), CountRow("2", "French", "", "4")),
+            crewIds = listOf("1", "3"),
             availability = "3:600000-",
             unknownIds = "3"
         )

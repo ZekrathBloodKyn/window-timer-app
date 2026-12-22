@@ -1,5 +1,7 @@
 package dev.wolsey.windowtimer.data
 
+import dev.wolsey.windowtimer.data.sync.EditClock
+import dev.wolsey.windowtimer.data.db.Ids
 import android.content.Context
 import android.util.Log
 import androidx.core.content.edit
@@ -33,8 +35,18 @@ object LegacyImport {
             // so the import is simply tried again next launch.
             val db = AppDatabase.get(context)
             db.withTransaction {
-                db.jobDao().insertAll(jobs)
-                db.runDao().insertAll(runs.map { it.toRow() })   // old runs have no crew
+                val now = EditClock.now()
+                // A name already saved (ignoring case) keeps its first job.
+                val jobIds = mutableMapOf<String, String>()
+                jobs.forEach { job ->
+                    val key = job.name.lowercase()
+                    if (key in jobIds || db.jobDao().findByName(job.name) != null) return@forEach
+                    val id = Ids.new()
+                    jobIds[key] = id
+                    db.jobDao().insert(job.copy(id = id, editedAt = now))
+                }
+                // Old runs have no crew.
+                db.runDao().insertAll(runs.map { it.copy(id = Ids.new()).toRow(jobIds[it.jobName.lowercase()], now) })
             }
 
             flags.edit { putBoolean(FLAG_KEY, true) }

@@ -65,8 +65,8 @@ class HistoryViewModel(
 
     fun setJobs(jobs: List<String>) = update { it.copy(jobs = jobs) }
     fun setPreset(preset: TimeFramePreset) = update { it.copy(preset = preset) }
-    fun setPerson(id: Long) = update { it.copy(personId = id) }
-    fun setTypes(ids: Collection<Long>) = update { it.copy(typeIds = ids.toSet()) }
+    fun setPerson(id: String) = update { it.copy(personId = id) }
+    fun setTypes(ids: Collection<String>) = update { it.copy(typeIds = ids.toSet()) }
     fun setCustomFrom(ms: Long) = update { it.copy(customFrom = ms) }
     fun setCustomTo(ms: Long) = update { it.copy(customTo = ms) }
 
@@ -100,7 +100,7 @@ class HistoryViewModel(
         handle[KEY_FROM] = f.customFrom
         handle[KEY_TO] = f.customTo
         handle[KEY_PERSON] = f.personId
-        handle[KEY_TYPES] = f.typeIds.toLongArray()
+        handle[KEY_TYPES] = f.typeIds.toTypedArray()
     }
 
     private fun restoreFilters(): HistoryFilterState {
@@ -111,8 +111,9 @@ class HistoryViewModel(
                 ?: TimeFramePreset.LAST_30,
             customFrom = handle[KEY_FROM] ?: now,
             customTo = handle[KEY_TO] ?: now,
-            personId = handle[KEY_PERSON] ?: HistoryFilterState.NOT_CHOSEN,
-            typeIds = handle.get<LongArray>(KEY_TYPES)?.toSet().orEmpty()
+            // Read loosely: state saved before ids became text (version 13) held numbers.
+            personId = handle.get<Any>(KEY_PERSON) as? String ?: HistoryFilterState.NOT_CHOSEN,
+            typeIds = (handle.get<Any>(KEY_TYPES) as? Array<*>)?.filterIsInstance<String>()?.toSet().orEmpty()
         )
     }
 

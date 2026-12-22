@@ -14,9 +14,9 @@ data class JobsUiState(
     val search: String = "",
     /** The jobs matching [search] by name or address, ignoring case. */
     val shownJobs: List<Job> = emptyList(),
-    val noteCounts: Map<Long, NoteCounts> = emptyMap(),
+    val noteCounts: Map<String, NoteCounts> = emptyMap(),
     /** Each job's notes and reminders, oldest first. */
-    val notesByJob: Map<Long, List<JobNote>> = emptyMap(),
+    val notesByJob: Map<String, List<JobNote>> = emptyMap(),
     /** The job being edited, and why its last save was refused. */
     val editing: Job? = null,
     val editError: String? = null

@@ -42,13 +42,13 @@ fun FinishFlow(
     onConfirm: (done: List<TypeCount>, members: List<CrewMember>) -> Unit,
     onDismiss: () -> Unit,
     stopwatch: Boolean = false,
-    availability: Map<Long, Availability> = emptyMap(),
+    availability: Map<String, Availability> = emptyMap(),
     elapsedMs: Long = 0L,
 ) {
     var askCounts by remember { mutableStateOf(stopwatch) }
 
     // Normally the crew is never empty; this is just a safety net.
-    val who = crew.ifEmpty { listOf(Person("Me", 24, 22, true, 0)) }
+    val who = crew.ifEmpty { listOf(Person("Me", 24, 22, true)) }
     // How long each person actually worked, so the suggested split follows it.
     val present = who.associate { p ->
         p.id to (availability[p.id] ?: Availability()).presentMs(elapsedMs)

@@ -46,15 +46,15 @@ class PersonTimes(
 @Composable
 fun rememberPersonTimes(
     crew: List<Person>,
-    availability: Map<Long, Availability>,
-    onChange: (Map<Long, Availability>) -> Unit,
+    availability: Map<String, Availability>,
+    onChange: (Map<String, Availability>) -> Unit,
     running: Boolean,
     elapsedMs: Long,
-    unknownIds: Set<Long>,
-    onUnknownChange: (personId: Long, unknown: Boolean) -> Unit
+    unknownIds: Set<String>,
+    onUnknownChange: (personId: String, unknown: Boolean) -> Unit
 ): PersonTimes {
     val format = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    var editingId by remember { mutableStateOf<Long?>(null) }
+    var editingId by remember { mutableStateOf<String?>(null) }
 
     fun of(person: Person) = availability[person.id] ?: Availability()
     val now = System.currentTimeMillis()
@@ -347,11 +347,11 @@ private fun PersonTimesDialog(
 @Composable
 fun LiveTimes(
     crew: List<Person>,
-    availability: Map<Long, Availability>,
-    onChange: (Map<Long, Availability>) -> Unit,
+    availability: Map<String, Availability>,
+    onChange: (Map<String, Availability>) -> Unit,
     running: Boolean,
     elapsedMs: Long,
-    unknownIds: Set<Long>
+    unknownIds: Set<String>
 ) {
     val people = crew.filter { !it.isOwner && it.id in unknownIds }
     if (crew.size < 2 || people.isEmpty()) return

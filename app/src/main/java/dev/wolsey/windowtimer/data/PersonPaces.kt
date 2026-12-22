@@ -11,12 +11,12 @@ data class TypePace(val interior: Int?, val exterior: Int?)
 /** Reads and writes a person's per-type paces as the text stored in `Person.typePaces`. */
 object TypePaces {
 
-    fun encode(paces: Map<Long, TypePace>): String {
+    fun encode(paces: Map<String, TypePace>): String {
         val set = paces.filter { it.value.interior != null || it.value.exterior != null }
         if (set.isEmpty()) return ""
         val json = JSONObject()
         set.forEach { (typeId, p) ->
-            json.put(typeId.toString(), JSONObject().apply {
+            json.put(typeId, JSONObject().apply {
                 p.interior?.let { put("i", it) }
                 p.exterior?.let { put("e", it) }
             })
@@ -24,14 +24,13 @@ object TypePaces {
         return json.toString()
     }
 
-    fun decode(text: String): Map<Long, TypePace> {
+    fun decode(text: String): Map<String, TypePace> {
         if (text.isBlank()) return emptyMap()
         return try {
             val json = JSONObject(text)
-            json.keys().asSequence().mapNotNull { key ->
-                val id = key.toLongOrNull() ?: return@mapNotNull null
+            json.keys().asSequence().map { key ->
                 val o = json.getJSONObject(key)
-                id to TypePace(
+                key to TypePace(
                     interior = if (o.has("i")) o.getInt("i") else null,
                     exterior = if (o.has("e")) o.getInt("e") else null
                 )
@@ -42,7 +41,7 @@ object TypePaces {
     }
 }
 
-fun Person.typePaceMap(): Map<Long, TypePace> = TypePaces.decode(typePaces)
+fun Person.typePaceMap(): Map<String, TypePace> = TypePaces.decode(typePaces)
 
 /**
  * This person's pace for [type], in windows per hour. Standard uses their own Standard pace.

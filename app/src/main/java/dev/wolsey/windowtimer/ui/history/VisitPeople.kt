@@ -15,9 +15,9 @@ import dev.wolsey.windowtimer.ui.timer.CrewChips
 @Composable
 fun VisitPeoplePicker(
     people: List<Person>,
-    selected: List<Long>,
-    onChange: (List<Long>) -> Unit,
-    fallback: List<Long> = emptyList(),
+    selected: List<String>,
+    onChange: (List<String>) -> Unit,
+    fallback: List<String> = emptyList(),
     saveStart: Boolean = true
 ) {
     val needsStart = people.isNotEmpty() && people.none { it.id in selected }

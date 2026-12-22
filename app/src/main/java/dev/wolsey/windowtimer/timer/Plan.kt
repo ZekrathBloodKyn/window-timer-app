@@ -37,7 +37,7 @@ fun totalMillis(counts: List<TypeCount>, types: List<WindowType>): Long {
 private class CrewWork(
     val interiorHours: Double,   // hours of interior work if the whole crew works it
     val exteriorHours: Double,
-    val share: Map<Long, Double> // each person's share of the crew's output; adds up to 1
+    val share: Map<String, Double> // each person's share of the crew's output; adds up to 1
 )
 
 private fun crewWork(
@@ -48,7 +48,7 @@ private fun crewWork(
 ): CrewWork {
     var interiorHours = 0.0
     var exteriorHours = 0.0
-    val weighted = HashMap<Long, Double>()
+    val weighted = HashMap<String, Double>()
 
     for (c in counts) {
         val type = types.firstOrNull { it.id == c.typeId } ?: standard
@@ -70,7 +70,7 @@ private fun crewWork(
     return CrewWork(interiorHours, exteriorHours, share)
 }
 
-private fun isFullTime(availability: Map<Long, Availability>) =
+private fun isFullTime(availability: Map<String, Availability>) =
     availability.values.all { it.startMs <= 0L && it.endMs == null && it.away.isEmpty() }
 
 /**
@@ -81,8 +81,8 @@ private fun isFullTime(availability: Map<Long, Availability>) =
  */
 private fun timeToFinish(
     hours: Double,
-    share: Map<Long, Double>,
-    availability: Map<Long, Availability>
+    share: Map<String, Double>,
+    availability: Map<String, Availability>
 ): Double {
     var remaining = hours * 3_600_000.0
     if (remaining <= 0) return 0.0
@@ -120,7 +120,7 @@ fun totalMillis(
     counts: List<TypeCount>,
     types: List<WindowType>,
     crew: List<Person>,
-    availability: Map<Long, Availability> = emptyMap()
+    availability: Map<String, Availability> = emptyMap()
 ): Long {
     val standard = types.firstOrNull { it.isStandard }
     if (crew.isEmpty() || standard == null) return totalMillis(counts, types)
@@ -139,7 +139,7 @@ fun interiorMillis(
     counts: List<TypeCount>,
     types: List<WindowType>,
     crew: List<Person>,
-    availability: Map<Long, Availability> = emptyMap()
+    availability: Map<String, Availability> = emptyMap()
 ): Long {
     val standard = types.firstOrNull { it.isStandard }
     val total = totalMillis(counts, types, crew, availability)

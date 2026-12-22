@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer
 
+import dev.wolsey.windowtimer.data.db.AppDatabase
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -34,6 +35,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Before anything reads settings that hold record ids (the last crew, a run in
+        // progress), which an upgrade may rewrite. Only waits when there's an upgrade to run.
+        AppDatabase.upgradeBeforeReadingSettings(applicationContext)
         lifecycleScope.launch {
             LegacyImport.runIfNeeded(applicationContext)
             TypeStore.ensureStandard(applicationContext)

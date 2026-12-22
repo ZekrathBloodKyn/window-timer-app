@@ -19,8 +19,8 @@ import org.junit.Test
 /** What History shows, worked out from its filters and what's saved. */
 class HistoryStateTest {
     private val allTime = HistoryFilterState(preset = TimeFramePreset.ALL)
-    private val runA = soloRun().copy(jobName = "A", id = 1)
-    private val runB = soloRun().copy(jobName = "B", id = 2)
+    private val runA = soloRun().copy(jobName = "A", id = "1")
+    private val runB = soloRun().copy(jobName = "B", id = "2")
     private val data = HistoryData(runs = listOf(runA, runB), people = listOf(me), types = types)
 
     @Test
@@ -33,7 +33,7 @@ class HistoryStateTest {
         val crew = data.copy(people = listOf(me, sam))
         assertEquals(me, historyUiState(allTime, crew, 0L).activePerson)
         assertEquals(sam, historyUiState(allTime.copy(personId = sam.id), crew, 0L).activePerson)
-        assertEquals(me, historyUiState(allTime.copy(personId = 99L), crew, 0L).activePerson)
+        assertEquals(me, historyUiState(allTime.copy(personId = "99"), crew, 0L).activePerson)
         assertNull(
             historyUiState(allTime.copy(personId = HistoryFilterState.EVERYONE), crew, 0L).activePerson
         )
@@ -49,7 +49,7 @@ class HistoryStateTest {
         assertEquals(listOf(sam.name, "Old"), s.visitNames(visit))
         assertEquals(listOf(me.name), s.visitNames(visit.copy(people = emptyList())))
 
-        val old = CrewMember(-5L, "Old", 20, 20)
+        val old = CrewMember("~5", "Old", 20, 20)
         val run = soloRun().copy(crew = listOf(CrewMember(sam.id, "Sam then", 20, 20), old))
         assertEquals(listOf(sam.name, "Old"), s.runNames(listOf(run)))
     }
@@ -67,15 +67,15 @@ class HistoryStateTest {
 
     @Test
     fun visitWindowsAddUpOverItsRuns() {
-        val visit = Visit(jobName = "A", arrivedAt = 0L, id = 5)
+        val visit = Visit(jobName = "A", arrivedAt = 0L, id = "5")
         val s = historyUiState(
             allTime,
             data.copy(
-                runs = listOf(runA.copy(visitId = 5), runB.copy(jobName = "A", visitId = 5)),
+                runs = listOf(runA.copy(visitId = "5"), runB.copy(jobName = "A", visitId = "5")),
                 visits = listOf(visit)
             ),
             0L
         )
-        assertEquals(mapOf(5L to 24), s.visitWindowTotals)
+        assertEquals(mapOf("5" to 24), s.visitWindowTotals)
     }
 }

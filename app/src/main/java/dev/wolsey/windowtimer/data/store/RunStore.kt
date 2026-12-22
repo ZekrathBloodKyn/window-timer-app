@@ -4,33 +4,43 @@ import android.content.Context
 import androidx.room.withTransaction
 import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.db.AppDatabase
+import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.db.RunCrewRow
+import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 object RunStore {
 
-    /** Every run, newest first. Updates by itself when runs change. */
-    fun runs(context: Context): Flow<List<Run>> =
-        AppDatabase.get(context).runDao().observeAll().map { list -> list.map { it.toRun() } }
+    /**
+     * Every run, newest first, each under its job's current name (a job renamed since keeps
+     * its runs). Updates by itself when runs or jobs change.
+     */
+    fun runs(context: Context): Flow<List<Run>> = combine(
+        AppDatabase.get(context).runDao().observeAll(),
+        JobStore.namesById(context)
+    ) { runs, names ->
+        runs.map { it.toRun(it.run.jobId?.let(names::get) ?: it.run.jobName) }
+    }
 
-    /** Saves a new run and its crew, and returns its id. */
-    private suspend fun insert(db: AppDatabase, run: Run): Long {
-        val id = db.runDao().insert(run.toRow())
+    /** Saves a new run and its crew, linked to its job, and returns its id. */
+    private suspend fun insert(db: AppDatabase, run: Run, jobId: String?): String {
+        val id = Ids.new()
+        db.runDao().insert(run.copy(id = id).toRow(jobId, EditClock.now()))
         writeCrew(db, id, run.crew)
         return id
     }
 
     /**
-     * Replaces a run's crew rows. Anyone who's no longer in the app (deleted since, or a
-     * stand-in id from [RunCrewRow.toMember]) is kept by name, without a link.
+     * Replaces a run's crew rows. Everyone is linked to their person, deleted people too;
+     * a stand-in id from [RunCrewRow.toMember] matches nobody, so they stay unlinked.
      */
-    private suspend fun writeCrew(db: AppDatabase, runId: Long, crew: List<CrewMember>) {
-        val live = db.personDao().everyone().map { it.id }.toSet()
+    private suspend fun writeCrew(db: AppDatabase, runId: String, crew: List<CrewMember>) {
+        val known = db.personDao().everyone().map { it.id }.toSet()
         db.runDao().deleteCrew(runId)
         db.runDao().insertCrew(crew.mapIndexed { i, m ->
-            RunCrewRow.of(runId, i, m, m.personId.takeIf { it in live })
+            RunCrewRow.of(runId, i, m, m.personId.takeIf { it in known })
         })
     }
 
@@ -42,11 +52,12 @@ object RunStore {
     suspend fun add(context: Context, run: Run): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
-            val visit = if (run.visitId == null && run.jobName.isNotBlank()) {
-                db.visitDao().findAttachable(run.jobName.trim(), run.startedAt - ATTACH_WINDOW_MS)?.visit
+            val name = run.jobName.trim()
+            val jobId = JobStore.resolve(db, name, null)
+            val visit = if (run.visitId == null && name.isNotEmpty()) {
+                db.visitDao().findAttachable(jobId, name, run.startedAt - ATTACH_WINDOW_MS)?.visit
             } else null
-
-            insert(db, if (visit != null) run.copy(visitId = visit.id) else run)
+            insert(db, if (visit != null) run.copy(visitId = visit.id) else run, jobId)
             if (visit != null) VisitStore.refreshPeopleFromRuns(db, visit.id)
         }
     }
@@ -55,11 +66,12 @@ object RunStore {
     suspend fun addHistorical(context: Context, run: Run): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
-            val visit = if (run.jobName.isNotBlank()) {
-                db.visitDao().findContaining(run.jobName.trim(), run.startedAt)?.visit
+            val name = run.jobName.trim()
+            val jobId = JobStore.resolve(db, name, null)
+            val visit = if (name.isNotEmpty()) {
+                db.visitDao().findContaining(jobId, name, run.startedAt)?.visit
             } else null
-
-            insert(db, if (visit != null) run.copy(visitId = visit.id) else run)
+            insert(db, if (visit != null) run.copy(visitId = visit.id) else run, jobId)
             if (visit != null) VisitStore.refreshPeopleFromRuns(db, visit.id)
         }
     }
@@ -72,18 +84,19 @@ object RunStore {
         val db = AppDatabase.get(context)
         db.withTransaction {
             val before = db.runDao().getById(run.id)?.run
-            db.runDao().update(run.toRow())
+            val jobId = JobStore.resolve(db, run.jobName, before?.jobId)
+            db.runDao().update(run.toRow(jobId, EditClock.now()))
             writeCrew(db, run.id, run.crew)
             setOfNotNull(before?.visitId, run.visitId)
                 .forEach { VisitStore.refreshPeopleFromRuns(db, it) }
         }
     }
 
-    /** Deletes a run. Its visit's people are worked out again from the runs it has left. */
+    /** Marks a run deleted. Its visit's people are worked out again from the runs it has left. */
     suspend fun delete(context: Context, run: Run): Unit = outlivingCaller(context) {
         val db = AppDatabase.get(context)
         db.withTransaction {
-            db.runDao().deleteById(run.id)
+            db.runDao().markDeleted(run.id, EditClock.now())
             run.visitId?.let { VisitStore.refreshPeopleFromRuns(db, it) }
         }
     }

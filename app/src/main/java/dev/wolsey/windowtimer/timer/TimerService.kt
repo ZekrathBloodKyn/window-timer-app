@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer.timer
 
+import dev.wolsey.windowtimer.data.db.AppDatabase
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -186,6 +187,7 @@ class TimerService : Service() {
      */
     private fun restore(): Boolean {
         if (running) return true
+        AppDatabase.upgradeBeforeReadingSettings(applicationContext)
         val saved = ActiveRun.loadService(this) ?: return false
         val elapsed = ActiveRun.elapsedNow(this, saved)
 

@@ -114,12 +114,12 @@ private fun EditPersonDialog(
 
     // Per-type boxes, keyed by type id. Blank means "scale from Standard".
     val typeInterior = remember {
-        mutableStateMapOf<Long, String>().apply {
+        mutableStateMapOf<String, String>().apply {
             initial?.typePaceMap()?.forEach { (id, p) -> p.interior?.let { put(id, it.toString()) } }
         }
     }
     val typeExterior = remember {
-        mutableStateMapOf<Long, String>().apply {
+        mutableStateMapOf<String, String>().apply {
             initial?.typePaceMap()?.forEach { (id, p) -> p.exterior?.let { put(id, it.toString()) } }
         }
     }

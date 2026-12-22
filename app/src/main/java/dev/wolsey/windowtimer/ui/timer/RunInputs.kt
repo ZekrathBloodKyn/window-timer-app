@@ -15,7 +15,7 @@ data class RunInputs(
     val jobName: String,
     val address: String,
     val rows: List<CountRow>,
-    val crewIds: List<Long>,
+    val crewIds: List<String>,
     val availability: String,
     val unknownIds: String
 ) {
@@ -52,13 +52,13 @@ data class RunInputs(
                     rows = (0 until rows.length()).map { i ->
                         val r = rows.getJSONObject(i)
                         CountRow(
-                            typeId = r.getLong("typeId"),
+                            typeId = r.get("typeId").toString(),
                             name = r.getString("name"),
                             interior = r.getString("interior"),
                             exterior = r.getString("exterior")
                         )
                     },
-                    crewIds = (0 until crew.length()).map { crew.getLong(it) },
+                    crewIds = (0 until crew.length()).map { crew.get(it).toString() },
                     availability = o.getString("availability"),
                     unknownIds = o.getString("unknownIds")
                 )

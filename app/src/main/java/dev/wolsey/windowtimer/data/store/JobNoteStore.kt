@@ -2,7 +2,9 @@ package dev.wolsey.windowtimer.data.store
 
 import android.content.Context
 import dev.wolsey.windowtimer.data.db.AppDatabase
+import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.JobNote
+import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
 object JobNoteStore {
@@ -12,22 +14,24 @@ object JobNoteStore {
         AppDatabase.get(context).jobNoteDao().observeAll()
 
     /** A job's notes and reminders, oldest first. Updates by itself when they change. */
-    fun forJob(context: Context, jobId: Long): Flow<List<JobNote>> =
+    fun forJob(context: Context, jobId: String): Flow<List<JobNote>> =
         AppDatabase.get(context).jobNoteDao().observeForJob(jobId)
 
     /** The reminders to pop up when this job is picked. */
-    suspend fun pendingReminders(context: Context, jobId: Long): List<JobNote> =
+    suspend fun pendingReminders(context: Context, jobId: String): List<JobNote> =
         AppDatabase.get(context).jobNoteDao().pendingReminders(jobId)
 
     suspend fun add(
-        context: Context, jobId: Long, text: String, isReminder: Boolean
+        context: Context, jobId: String, text: String, isReminder: Boolean
     ): Unit = outlivingCaller(context) {
         AppDatabase.get(context).jobNoteDao().insert(
             JobNote(
                 jobId = jobId,
                 text = text,
                 createdAt = System.currentTimeMillis(),
-                isReminder = isReminder
+                isReminder = isReminder,
+                id = Ids.new(),
+                editedAt = EditClock.now()
             )
         )
     }
@@ -35,10 +39,10 @@ object JobNoteStore {
     /** Stops these reminders from popping up again. */
     suspend fun markDone(context: Context, notes: List<JobNote>): Unit = outlivingCaller(context) {
         if (notes.isEmpty()) return@outlivingCaller
-        AppDatabase.get(context).jobNoteDao().markDone(notes.map { it.id })
+        AppDatabase.get(context).jobNoteDao().markDone(notes.map { it.id }, EditClock.now())
     }
 
     suspend fun delete(context: Context, note: JobNote): Unit = outlivingCaller(context) {
-        AppDatabase.get(context).jobNoteDao().deleteById(note.id)
+        AppDatabase.get(context).jobNoteDao().markDeleted(note.id, EditClock.now())
     }
 }

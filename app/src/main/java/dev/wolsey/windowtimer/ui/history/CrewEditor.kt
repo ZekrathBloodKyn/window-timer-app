@@ -46,11 +46,11 @@ import java.util.Locale
 class CrewEditState {
     var loaded by mutableStateOf(false)
     var choices by mutableStateOf<List<Person>>(emptyList())   // who can be picked
-    var selected by mutableStateOf<List<Long>>(emptyList())    // who worked
-    val rows = mutableStateMapOf<Long, List<CountRow>>()       // each person's counts
-    val starts = mutableStateMapOf<Long, Long>()               // arrival, ms after the run's start
-    val ends = mutableStateMapOf<Long, Long>()                 // departure, ms after the run's start
-    val aways = mutableStateMapOf<Long, List<Gap>>()           // times they stepped away and came back
+    var selected by mutableStateOf<List<String>>(emptyList())    // who worked
+    val rows = mutableStateMapOf<String, List<CountRow>>()       // each person's counts
+    val starts = mutableStateMapOf<String, Long>()               // arrival, ms after the run's start
+    val ends = mutableStateMapOf<String, Long>()                 // departure, ms after the run's start
+    val aways = mutableStateMapOf<String, List<Gap>>()           // times they stepped away and came back
 
     fun crewPeople(): List<Person> = selected.mapNotNull { id -> choices.firstOrNull { it.id == id } }
 
@@ -65,7 +65,7 @@ class CrewEditState {
         )
     }
 
-    fun setSelected(next: List<Long>, standard: WindowType?) {
+    fun setSelected(next: List<String>, standard: WindowType?) {
         val default = listOfNotNull(standard?.let { CountRow(it.id, it.name) })
         next.filter { it !in selected }.forEach { rows[it] = default }
         selected.filter { it !in next }.forEach {
@@ -89,7 +89,7 @@ class CrewEditState {
      * [run] is null when adding. For an existing run the crew is read from its saved record;
      * an older run with no record is treated as Me, who did everything.
      */
-    fun load(run: Run?, people: List<Person>, standard: WindowType, lastCrew: List<Long>) {
+    fun load(run: Run?, people: List<Person>, standard: WindowType, lastCrew: List<String>) {
         val snapshot = run?.crew.orEmpty()
         val snapshotById = snapshot.associateBy { it.personId }
 
@@ -137,7 +137,7 @@ fun rememberCrewEditState(
     run: Run?,
     people: List<Person>,
     standard: WindowType?,
-    lastCrewIds: List<Long>
+    lastCrewIds: List<String>
 ): CrewEditState {
     val state = remember { CrewEditState() }
     LaunchedEffect(people, standard?.id) {

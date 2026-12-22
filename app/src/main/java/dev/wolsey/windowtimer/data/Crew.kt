@@ -10,7 +10,7 @@ import org.json.JSONObject
  * stays correct if the person is later renamed, retimed or deleted.
  */
 data class CrewMember(
-    val personId: Long,
+    val personId: String,
     val name: String,
     val interiorPace: Int,
     val exteriorPace: Int,
@@ -81,7 +81,7 @@ object Crew {
             List(array.length()) { i ->
                 val o = array.getJSONObject(i)
                 CrewMember(
-                    personId = o.getLong("id"),
+                    personId = o.get("id").toString(),
                     name = o.getString("name"),
                     interiorPace = o.getInt("ip"),
                     exteriorPace = o.getInt("ep"),
@@ -104,7 +104,7 @@ object Crew {
     fun split(
         planned: List<TypeCount>,
         crew: List<Person>,
-        presentMs: Map<Long, Long> = emptyMap()
+        presentMs: Map<String, Long> = emptyMap()
     ): List<List<TypeCount>> {
         if (crew.isEmpty()) return emptyList()
         fun time(p: Person) = presentMs[p.id]?.toDouble() ?: 1.0

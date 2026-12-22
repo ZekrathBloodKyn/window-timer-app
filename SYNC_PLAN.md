@@ -158,8 +158,35 @@ It also checks the admin UI is refused on the public route.
 
 ## Step 2: shareable data (Room version 13)
 
-The database is at version 12. A run's crew, who was at a visit and a saved crew's members
-are already in their own tables, linked by real columns. What's left to change:
+Done. The upgrade is `data/db/Migration12To13.kt`, with the id rewriting in
+`data/db/IdRewrite.kt` and new ids from `data/db/Ids.kt`. Where it differs from the plan
+below:
+
+- **No `id_map` table.** The upgrade step gets the app's context and rewrites the settings
+  that hold ids itself, written at once. The app runs any pending upgrade before anything
+  reads those settings (`AppDatabase.upgradeBeforeReadingSettings`, called by `MainActivity`
+  and by the timer service when it restores a run). Ids already in the new form are kept,
+  so a rewrite repeated after an interrupted upgrade loses nothing.
+- **The History filters** are saved screen state, not settings, so the upgrade doesn't
+  rewrite them; an old numeric value is read as "not chosen".
+- **Stand-ins.** A window type in counts that was deleted before the upgrade keeps its name
+  and numbers with the id `~<old id>`, which matches nothing. A crew member whose person was
+  deleted before version 12 shows with `~<crew row id>`, as the negative ids did before.
+- **`editedAt` comes from `data/sync/EditClock.kt`**: the phone's clock until step 3 adds
+  the server offset. Every write through the stores stamps it and sets `dirty`.
+- **Names must be unique among records that aren't deleted.** The unique indexes are gone
+  (a deleted job's name can be used again); the stores check instead.
+- **Runs and visits link to a job by id.** A run or visit saved under a name with no job
+  gets linked when a job with that name is saved, or when a job is renamed to it. Lists
+  show the job's current name. A deleted job's runs keep their link and show its last name.
+- `run_crew` and `visit_people` keep numeric row ids; they're never shared.
+- Checked: `DatabaseUpgradeTest` (version 12 data covering every kind of reference and the
+  settings, plus versions 1 and 11 through to 13), `IdRewriteTest`, and the app upgrading
+  itself on the emulator from a version 12 database. Before shipping, still run it on a copy
+  of real phone data.
+
+The database was at version 12. A run's crew, who was at a visit and a saved crew's members
+were already in their own tables, linked by real columns. What changed:
 
 ### New ids
 

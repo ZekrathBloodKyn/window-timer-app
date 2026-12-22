@@ -7,33 +7,37 @@ import androidx.room.Transaction
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Runs. "This job" in a query means: linked to the job [jobId] when there is one, or else
+ * not linked to any job and saved under [name] (ignoring case).
+ */
 @Dao
 interface RunDao {
 
-    /** Links runs that have no visit yet to [visitId] if they started within [from]..[to]. */
+    /** Links this job's runs that have no visit yet to [visitId] if they started within [from]..[to]. */
     @Query(
-        "UPDATE runs SET visitId = :visitId WHERE visitId IS NULL " +
-                "AND jobName = :name COLLATE NOCASE AND startedAt >= :from " +
-                "AND (:to IS NULL OR startedAt <= :to)"
+        "UPDATE runs SET visitId = :visitId, editedAt = :at, dirty = 1 " +
+                "WHERE visitId IS NULL AND deleted = 0 AND " + THIS_JOB +
+                " AND startedAt >= :from AND (:to IS NULL OR startedAt <= :to)"
     )
-    suspend fun attachRunsInRange(name: String, visitId: Long, from: Long, to: Long?)
-    
-    /** Every run with its crew, newest first. Emits again whenever either changes. */
+    suspend fun attachRunsInRange(jobId: String?, name: String, visitId: String, from: Long, to: Long?, at: Long)
+
+    /** Every run that isn't deleted, with its crew, newest first. Emits again on any change. */
     @Transaction
-    @Query("SELECT * FROM runs ORDER BY startedAt DESC")
+    @Query("SELECT * FROM runs WHERE deleted = 0 ORDER BY startedAt DESC")
     fun observeAll(): Flow<List<RunWithCrew>>
 
     /** The runs that belong to a visit. */
     @Transaction
-    @Query("SELECT * FROM runs WHERE visitId = :visitId")
-    suspend fun forVisit(visitId: Long): List<RunWithCrew>
+    @Query("SELECT * FROM runs WHERE visitId = :visitId AND deleted = 0")
+    suspend fun forVisit(visitId: String): List<RunWithCrew>
 
     @Transaction
     @Query("SELECT * FROM runs WHERE id = :id")
-    suspend fun getById(id: Long): RunWithCrew?
+    suspend fun getById(id: String): RunWithCrew?
 
     @Insert
-    suspend fun insert(run: RunRow): Long
+    suspend fun insert(run: RunRow)
 
     @Insert
     suspend fun insertAll(runs: List<RunRow>)
@@ -41,21 +45,29 @@ interface RunDao {
     @Update
     suspend fun update(run: RunRow)
 
-    /** Deletes a run; its crew rows go with it. */
-    @Query("DELETE FROM runs WHERE id = :id")
-    suspend fun deleteById(id: Long)
+    /** Marks a run deleted; its crew rows stay with it. */
+    @Query("UPDATE runs SET deleted = 1, editedAt = :at, dirty = 1 WHERE id = :id")
+    suspend fun markDeleted(id: String, at: Long)
 
     @Insert
     suspend fun insertCrew(rows: List<RunCrewRow>)
 
     @Query("DELETE FROM run_crew WHERE runId = :runId")
-    suspend fun deleteCrew(runId: Long)
+    suspend fun deleteCrew(runId: String)
 
     /** Detaches every run from a visit, used when the visit is deleted. */
-    @Query("UPDATE runs SET visitId = NULL WHERE visitId = :visitId")
-    suspend fun detachFromVisit(visitId: Long)
+    @Query("UPDATE runs SET visitId = NULL, editedAt = :at, dirty = 1 WHERE visitId = :visitId")
+    suspend fun detachFromVisit(visitId: String, at: Long)
 
-    /** Moves every run of one job to a new name, ignoring case. */
-    @Query("UPDATE runs SET jobName = :newName WHERE jobName = :oldName COLLATE NOCASE")
-    suspend fun renameJob(oldName: String, newName: String)
+    /** Links runs saved under [name] with no job to the job [jobId], once a job has that name. */
+    @Query(
+        "UPDATE runs SET jobId = :jobId, editedAt = :at, dirty = 1 " +
+                "WHERE jobId IS NULL AND jobName = :name COLLATE NOCASE"
+    )
+    suspend fun linkJob(jobId: String, name: String, at: Long)
+
+    companion object {
+        const val THIS_JOB =
+            "((:jobId IS NOT NULL AND jobId = :jobId) OR (jobId IS NULL AND jobName = :name COLLATE NOCASE))"
+    }
 }

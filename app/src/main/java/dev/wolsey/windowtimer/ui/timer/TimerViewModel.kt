@@ -201,7 +201,7 @@ class TimerViewModel(
     }
 
     /** The full-screen counter set one row's count. */
-    fun setCount(typeId: Long, kind: WindowKind, count: Int) {
+    fun setCount(typeId: String, kind: WindowKind, count: Int) {
         setRows(inputs.run.rows.map {
             when {
                 it.typeId != typeId -> it
@@ -235,7 +235,7 @@ class TimerViewModel(
      * it; the crew loaded when the screen opens isn't, so it can't overwrite a visit.
      * [fromCrewChips] starts the checklist over, as picking people changes the estimate.
      */
-    fun setCrew(ids: List<Long>, fromCrewChips: Boolean) {
+    fun setCrew(ids: List<String>, fromCrewChips: Boolean) {
         updateRun { it.copy(crewIds = ids) }
         openVisit.value?.let { visit ->
             val known = ids.filter { id -> people.value.any { it.id == id } }
@@ -245,12 +245,12 @@ class TimerViewModel(
     }
 
     /** New arrival and leaving times; while running, the estimate follows them. */
-    fun setAvailability(map: Map<Long, Availability>) {
+    fun setAvailability(map: Map<String, Availability>) {
         updateRun { it.copy(availability = AvailabilityCodec.encode(map)) }
         retimeFromAvailability()
     }
 
-    fun setUnknown(id: Long, on: Boolean) {
+    fun setUnknown(id: String, on: Boolean) {
         val ids = current().unknownIds
         updateRun { it.copy(unknownIds = (if (on) ids + id else ids - id).joinToString(",")) }
     }

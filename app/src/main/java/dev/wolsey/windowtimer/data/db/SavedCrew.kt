@@ -14,17 +14,24 @@ import androidx.room.Relation
  */
 data class SavedCrew(
     val name: String,
-    val ids: List<Long>,
-    val id: Long = 0
+    val ids: List<String>,
+    /** "" until it's saved. */
+    val id: String = ""
 ) {
-    fun toRow() = SavedCrewRow(name, id)
+    fun toRow(editedAt: Long) = SavedCrewRow(name, id, editedAt)
 }
 
-/** A saved crew as stored, without its members. */
-@Entity(tableName = "crews", indices = [Index(value = ["name"], unique = true)])
+/**
+ * A saved crew as stored, without its members. Names are unique among crews that aren't
+ * deleted; SavedCrewStore checks that. The sync columns are as on [Job].
+ */
+@Entity(tableName = "crews", indices = [Index(value = ["name"])])
 data class SavedCrewRow(
     @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
-    @PrimaryKey(autoGenerate = true) val id: Long = 0
+    @PrimaryKey val id: String,
+    val editedAt: Long = 0L,
+    val deleted: Boolean = false,
+    val dirty: Boolean = true
 )
 
 /** One person in a saved crew. */
@@ -38,8 +45,8 @@ data class SavedCrewRow(
     indices = [Index(value = ["personId"])]
 )
 data class SavedCrewMemberRow(
-    val crewId: Long,
-    val personId: Long,
+    val crewId: String,
+    val personId: String,
     val position: Int
 )
 

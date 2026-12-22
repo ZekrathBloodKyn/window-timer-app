@@ -130,9 +130,9 @@ internal fun JobFilter(names: List<String>, selected: List<String>, onChange: (L
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TypeFilter(
-    options: List<Pair<Long, String>>,
-    selected: List<Pair<Long, String>>,
-    onChange: (Set<Long>) -> Unit
+    options: List<Pair<String, String>>,
+    selected: List<Pair<String, String>>,
+    onChange: (Set<String>) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedIds = selected.map { it.first }.toSet()

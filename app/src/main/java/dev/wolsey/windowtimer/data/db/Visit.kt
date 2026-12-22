@@ -17,41 +17,53 @@ data class Visit(
     val arrivedAt: Long,           // epoch millis
     val departedAt: Long? = null,  // null until departure is marked
     val people: List<VisitPerson> = emptyList(),
-    val id: Long = 0
+    /** "" until it's saved. */
+    val id: String = ""
 ) {
-    /** The people who were there and are still in the app. */
-    val personIds: List<Long> get() = people.mapNotNull { it.personId }
+    /** The people who were there, linked to a person in the app. */
+    val personIds: List<String> get() = people.mapNotNull { it.personId }
 
     /**
      * Who was there; a visit with nobody saved counts as the owner's, like a run without a
      * crew. One whose people have all since been deleted still isn't the owner's.
      */
-    fun personIdsOr(ownerId: Long): List<Long> = if (people.isEmpty()) listOf(ownerId) else personIds
+    fun personIdsOr(ownerId: String): List<String> = if (people.isEmpty()) listOf(ownerId) else personIds
 
-    fun toRow() = VisitRow(jobName, arrivedAt, departedAt, id)
+    /** The row to store, for the job [jobId] and changed at [editedAt]. */
+    fun toRow(jobId: String?, editedAt: Long) = VisitRow(jobName, jobId, arrivedAt, departedAt, id, editedAt)
 
     companion object {
         /** The people with these ids, each once; their names are filled in when saved. */
-        fun peopleOf(ids: Collection<Long>): List<VisitPerson> = ids.distinct().map { VisitPerson(it) }
+        fun peopleOf(ids: Collection<String>): List<VisitPerson> = ids.distinct().map { VisitPerson(it) }
     }
 }
 
-/** Someone at a visit. [personId] is null once they're deleted; [name] is kept for history. */
-data class VisitPerson(val personId: Long?, val name: String = "")
+/**
+ * Someone at a visit. [personId] is null for someone deleted before database version 13;
+ * [name] is kept for history.
+ */
+data class VisitPerson(val personId: String?, val name: String = "")
 
-/** A visit as stored, without its people. */
+/**
+ * A visit as stored, without its people. [jobName] and [jobId] are as on [RunRow]; the sync
+ * columns are as on [Job].
+ */
 @Entity(
     tableName = "visits",
-    indices = [Index(value = ["arrivedAt"]), Index(value = ["jobName"])]
+    indices = [Index(value = ["arrivedAt"]), Index(value = ["jobName"]), Index(value = ["jobId"])]
 )
 data class VisitRow(
     val jobName: String,
+    val jobId: String?,
     val arrivedAt: Long,
     val departedAt: Long?,
-    @PrimaryKey(autoGenerate = true) val id: Long = 0
+    @PrimaryKey val id: String,
+    val editedAt: Long = 0L,
+    val deleted: Boolean = false,
+    val dirty: Boolean = true
 )
 
-/** One person at a visit. Deleting the visit removes it; deleting the person clears [personId]. */
+/** One person at a visit. Deleting the visit's row removes it. */
 @Entity(
     tableName = "visit_people",
     foreignKeys = [
@@ -61,9 +73,9 @@ data class VisitRow(
     indices = [Index(value = ["visitId"]), Index(value = ["personId"])]
 )
 data class VisitPersonRow(
-    val visitId: Long,
+    val visitId: String,
     val position: Int,
-    val personId: Long?,
+    val personId: String?,
     val name: String,
     @PrimaryKey(autoGenerate = true) val id: Long = 0
 )
@@ -73,8 +85,8 @@ data class VisitWithPeople(
     @Embedded val visit: VisitRow,
     @Relation(parentColumn = "id", entityColumn = "visitId") val people: List<VisitPersonRow>
 ) {
-    fun toVisit() = Visit(
-        visit.jobName, visit.arrivedAt, visit.departedAt,
+    fun toVisit(jobName: String = visit.jobName) = Visit(
+        jobName, visit.arrivedAt, visit.departedAt,
         people.sortedBy { it.position }.map { VisitPerson(it.personId, it.name) },
         visit.id
     )

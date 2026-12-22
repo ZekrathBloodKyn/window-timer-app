@@ -25,8 +25,8 @@ fun SavedCrewChips(
     people: List<Person>,
     crews: List<SavedCrew>,
     crewEditor: NameCheckedEditor<SavedCrew>,
-    selectedIds: List<Long>,
-    onChange: (List<Long>) -> Unit,
+    selectedIds: List<String>,
+    onChange: (List<String>) -> Unit,
     enabled: Boolean
 ) {
     val editing by crewEditor.state.collectAsStateWithLifecycle()

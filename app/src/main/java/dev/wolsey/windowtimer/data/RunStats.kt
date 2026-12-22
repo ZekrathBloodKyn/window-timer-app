@@ -23,19 +23,19 @@ data class RunSummary(
  * Who was at a visit that holds these runs: everyone who worked any of them, in the order
  * the runs started. Runs with no crew saved count as [ownerId].
  */
-fun visitPeopleFromRuns(runs: List<Run>, ownerId: Long): List<Long> =
+fun visitPeopleFromRuns(runs: List<Run>, ownerId: String): List<String> =
     runs.sortedBy { it.startedAt }
         .flatMap { run -> run.shares(ownerId).map { it.personId } }
         .distinct()
 
 /** How many windows one person did in one run, and how long they were there. */
-data class Share(val personId: Long, val windows: Int, val presentMs: Long)
+data class Share(val personId: String, val windows: Int, val presentMs: Long)
 
 /**
  * Who worked this run. Runs recorded before crews existed count as [ownerId]
  * (the "Me" person) having done everything.
  */
-fun Run.shares(ownerId: Long): List<Share> {
+fun Run.shares(ownerId: String): List<Share> {
     val members = crew
     return if (members.isEmpty()) listOf(Share(ownerId, windows, actualMs))
     else members.map { Share(it.personId, it.windows, it.presentMs(actualMs)) }
@@ -50,9 +50,9 @@ fun Run.shares(ownerId: Long): List<Share> {
  */
 fun summarize(
     runs: List<Run>,
-    personId: Long? = null,
-    ownerId: Long = 0L,
-    visitsById: Map<Long, Visit> = emptyMap(),
+    personId: String? = null,
+    ownerId: String = "",
+    visitsById: Map<String, Visit> = emptyMap(),
     zone: ZoneId = ZoneId.systemDefault()
 ): RunSummary? {
     val chosen = if (personId == null) runs
