@@ -1,6 +1,7 @@
 package dev.wolsey.windowtimer.timer
 
 import dev.wolsey.windowtimer.data.Gap
+import dev.wolsey.windowtimer.data.db.IdRewrite
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -27,6 +28,22 @@ data class SessionInputs(
     val unknownIds: String = "",
     val address: String = ""
 )
+
+/**
+ * The same inputs after sync merged people ([people], old id to new) or window types
+ * ([types]) into others: everything follows the record merged into.
+ */
+fun SessionInputs.rewritten(people: Map<String, String>, types: Map<String, String>): SessionInputs = copy(
+    breakdown = IdRewrite.breakdown(breakdown, types),
+    crewIds = crewIds.map { people[it] ?: it }.distinct(),
+    availability = IdRewrite.availability(availability, people)
+        .split(';').filter { it.isNotEmpty() }.distinctBy { it.substringBefore(':') }.joinToString(";"),
+    unknownIds = IdRewrite.idList(unknownIds, people).split(',').filter { it.isNotEmpty() }.distinct().joinToString(",")
+)
+
+/** [rewritten] for a whole timer. */
+fun SharedSession.rewritten(people: Map<String, String>, types: Map<String, String>): SharedSession =
+    copy(inputs = inputs.rewritten(people, types))
 
 /**
  * The crew's shared timer: one record on the server (the `sessions` collection) that every
@@ -207,6 +224,14 @@ sealed interface SessionAction {
     data class Leave(val personId: String) : SessionAction {
         override fun applyTo(s: SharedSession) =
             if (s.status.ended) null else SessionMerge.leave(s, personId)
+    }
+
+    /** The same action after sync merged people or window types (see [SessionInputs.rewritten]). */
+    fun rewritten(people: Map<String, String>, types: Map<String, String>): SessionAction = when (this) {
+        is Inputs -> Inputs(inputs.rewritten(people, types))
+        is Join -> copy(personId = people[personId] ?: personId)
+        is Leave -> Leave(people[personId] ?: personId)
+        else -> this
     }
 
     fun encode(): JSONObject = when (this) {

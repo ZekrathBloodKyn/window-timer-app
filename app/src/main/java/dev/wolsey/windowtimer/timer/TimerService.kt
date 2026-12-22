@@ -141,7 +141,14 @@ class TimerService : Service() {
                     if (running) SessionLink.join(this, s, shared)
                 }
             }
-            ACTION_SEPARATE -> SessionLink.separate(this)?.let { follow(it, false) }
+            ACTION_SEPARATE -> SessionLink.separate(this)?.let {
+                follow(it, false)
+                // Without the "Keep separate" button now.
+                getSystemService(NotificationManager::class.java).notify(
+                    NOTIFICATION_ID,
+                    buildNotification(if (paused) "Paused" else if (stopwatch) "Stopwatch running" else "Timer running")
+                )
+            }
             ACTION_FINISH -> finish(intent)
             ACTION_CANCEL -> {
                 SessionLink.cancel(this)
@@ -618,6 +625,16 @@ class TimerService : Service() {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(openApp)
             .setOngoing(true)
+        // Pause and resume without unlocking the phone and opening the app.
+        if (running && !finishing) {
+            val (label, action, code) = if (paused) Triple("Resume", ACTION_RESUME, 3) else Triple("Pause", ACTION_PAUSE, 2)
+            val toggle = PendingIntent.getService(
+                this, code,
+                Intent(this, TimerService::class.java).setAction(action),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(Notification.Action.Builder(null, label, toggle).build())
+        }
         if (SessionLink.sharing.value.autoJoined) {
             val separate = PendingIntent.getService(
                 this, 1,

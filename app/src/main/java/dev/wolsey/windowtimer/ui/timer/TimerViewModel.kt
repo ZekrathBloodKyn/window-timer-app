@@ -166,7 +166,10 @@ class TimerViewModel(
         // What other phones enter for the shared run shows here too.
         viewModelScope.launch {
             SessionLink.remote.collect { s ->
-                if (s != null) update(share = false) { it.copy(run = it.run.following(s), stopwatchMode = s.stopwatch) }
+                // Only when it differs: following rewrites the count rows, which would upset typing.
+                if (s != null && (s.inputs != inputs.run.toSession() || s.jobName != inputs.run.jobName)) {
+                    update(share = false) { it.copy(run = it.run.following(s), stopwatchMode = s.stopwatch) }
+                }
             }
         }
         // The Standard row is always there to start with.

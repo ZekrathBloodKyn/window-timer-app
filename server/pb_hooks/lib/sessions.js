@@ -2,6 +2,9 @@
 const edits = require(`${__hooks}/lib/edits.js`)
 
 const ACTIVE = ["running", "paused"]
+// A timer started longer ago than this was left behind (a phone that died mid-run): starting
+// the job again cancels it instead of joining it.
+const STALE_MS = 24 * 60 * 60 * 1000
 const ENDED = ["finished", "cancelled"]
 
 // What makes two sessions the same job: its name, ignoring case and spaces at the ends (job
@@ -34,7 +37,14 @@ function create(e) {
   if (!e.record.getInt("startedAtServer")) e.record.set("startedAtServer", Date.now())
 
   return edits.inTransaction(e, (txApp, refuse) => {
-    const existing = activeSession(txApp, key)
+    let existing = activeSession(txApp, key)
+    if (existing && Date.now() - existing.getInt("startedAtServer") > STALE_MS) {
+      existing.set("status", "cancelled")
+      existing.set("active", "")
+      existing.set("version", existing.getInt("version") + 1)
+      txApp.save(existing)
+      existing = null
+    }
     if (existing) {
       refuse(409, "This job's timer is already running. Join it instead.", { sessionId: existing.id })
     }

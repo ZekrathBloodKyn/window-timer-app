@@ -300,6 +300,12 @@ def main():
     check("…with the id the phone made for it", body.get("id") == other, body)
     expect("a retried upload with the same id doesn't make a second session",
            call("POST", records("sessions", bob), session(id=other, jobId="", jobName="Jones"), bob), (400, 409))
+    left = call("POST", records("sessions", bob), session(jobId="", jobName="Left Behind", startedAtServer=now() - 25 * 3600 * 1000), bob)[1]
+    status, fresh = expect("a timer left running over a day doesn't block its job",
+                           call("POST", records("sessions", alice), session(jobId="", jobName="Left Behind"), alice), 200)
+    status, body = call("GET", records("sessions", bob, f"/{left.get('id')}"), token=bob)
+    check("…it's cancelled instead", body.get("status") == "cancelled" and body.get("active") == "", body)
+    call("PATCH", records("sessions", admin, f"/{fresh.get('id')}"), {"status": "cancelled", "version": 1}, admin)
     a = call("POST", records("sessions", bob), session(jobId="", jobName=""), bob)
     b = call("POST", records("sessions", alice), session(jobId="", jobName=""), alice)
     check("sessions with no job name never clash", a[0] == 200 and b[0] == 200, (a, b))

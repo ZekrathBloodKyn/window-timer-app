@@ -384,6 +384,10 @@ two-device check. Where it differs from the plan below:
   shared, not only the timing; the screen follows other phones' changes.
 - Discarding: the starter or an admin stops the timer for everyone; anyone else leaves it.
 - Pending finishes and cancels that couldn't reach the server are sent at the next data sync.
+- A timer started over a day ago is treated as left behind (a phone that died mid-run):
+  starting its job again cancels it, and the join card doesn't offer it.
+- The notification has Pause and Resume, so a locked phone can be used without opening the app.
+- The two-device check is written up in `SYNC_DEVICE_CHECK.md`.
 
 ### `sessions` fields
 

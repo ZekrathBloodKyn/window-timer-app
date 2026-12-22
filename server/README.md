@@ -28,7 +28,8 @@ the design.
 - **Batches:** a run and its crew save together in one `/api/batch` request. If any record
   in a batch is refused, nothing in it is saved.
 - **The shared timer:** one running or paused session per job (a second start on the same job gets 409
-  with the running session's id); every change sends the `version` it was based on (an old
+  with the running session's id, unless that one started over a day ago and was left
+  behind, which is cancelled instead); every change sends the `version` it was based on (an old
   one gets 409 with the current version); only the starter or an admin can cancel; an ended
   session can't change.
 

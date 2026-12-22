@@ -180,6 +180,7 @@ object Sync {
 
     /** Settings that hold ids follow records merged into others (see SyncEngine.merge). */
     private fun rewriteSettings(context: Context, people: Map<String, String>, types: Map<String, String>) {
+        dev.wolsey.windowtimer.timer.SessionLink.followMerges(context, people, types)
         context.getSharedPreferences("crew", Context.MODE_PRIVATE).let { prefs ->
             prefs.getString("last", null)?.let { last ->
                 prefs.edit(commit = true) { putString("last", IdRewrite.idList(last, people).split(',').distinct().joinToString(",")) }

@@ -12,6 +12,7 @@ import dev.wolsey.windowtimer.timer.SessionInputs
 import dev.wolsey.windowtimer.timer.SessionMerge
 import dev.wolsey.windowtimer.timer.SessionStatus
 import dev.wolsey.windowtimer.timer.SharedSession
+import dev.wolsey.windowtimer.timer.rewritten
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -166,5 +167,29 @@ class SharedTimerTest {
         val slow = Triple(0L, 2_000L, 10_000L)       // midpoint 1000: offset 9000, but unreliable
         val quick = Triple(5_000L, 5_040L, 13_500L)  // midpoint 5020: offset 8480
         assertEquals(8_480L, SyncRules.bestOffset(listOf(slow, quick)))
+    }
+
+    @Test
+    fun aRunningTimerFollowsPeopleAndTypesMergedBySync() {
+        val inputs = SessionInputs(
+            breakdown = Breakdown.encode(listOf(TypeCount("mybay", "Bay", 2, 0), TypeCount("std", "Standard", 4, 1))),
+            crewIds = listOf("mykim", "sam", "kim"),
+            availability = "mykim:60000::::0:;sam:0::::0:",
+            unknownIds = "mykim,sam"
+        )
+        val people = mapOf("mykim" to "kim")
+        val types = mapOf("mybay" to "bay")
+        val after = inputs.rewritten(people, types)
+        assertEquals("One Kim, where the merged copy was", listOf("kim", "sam"), after.crewIds)
+        assertEquals(setOf("kim", "sam"), AvailabilityCodec.decode(after.availability).keys)
+        assertEquals(60_000L, AvailabilityCodec.decode(after.availability).getValue("kim").startMs)
+        assertEquals("kim,sam", after.unknownIds)
+        assertEquals(listOf("bay", "std"), Breakdown.decode(after.breakdown).map { it.typeId })
+
+        val queued = listOf(SessionAction.Inputs(inputs), SessionAction.Join("mykim", 1L, emptyList()), SessionAction.Pause(3L))
+        assertEquals(
+            listOf(SessionAction.Inputs(after), SessionAction.Join("kim", 1L, emptyList()), SessionAction.Pause(3L)),
+            queued.map { it.rewritten(people, types) }
+        )
     }
 }

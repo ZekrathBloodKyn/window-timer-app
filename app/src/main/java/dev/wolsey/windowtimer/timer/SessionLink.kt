@@ -155,6 +155,8 @@ object SessionLink {
             pending += action
             save(context)
             publish()
+            // What a newly opened screen picks up must include this phone's own changes.
+            if (action is SessionAction.Inputs && _remote.value != null) _remote.value = view()
         }
         kicks.trySend(Unit)
     }
@@ -183,6 +185,29 @@ object SessionLink {
         }
         _remote.value = own
         return own
+    }
+
+    /**
+     * Sync merged people or window types into others: the timer follows them. The shared
+     * copy is corrected too, as it may name this phone's copies.
+     */
+    fun followMerges(context: Context, people: Map<String, String>, types: Map<String, String>) {
+        if (people.isEmpty() && types.isEmpty()) return
+        val fix = synchronized(lock) {
+            if (session == null) load(context)
+            val s = session ?: return
+            val before = view().inputs
+            session = s.rewritten(people, types)
+            ownTimer = ownTimer?.rewritten(people, types)
+            val queued = pending.map { it.rewritten(people, types) }
+            pending.clear()
+            pending += queued
+            save(context)
+            publish()
+            view().inputs.takeIf { s.uploaded && !localOnly && it != before }
+        }
+        if (fix != null) act(context, SessionAction.Inputs(fix))
+        synchronized(lock) { session?.let { _remote.value = view() } }
     }
 
     /** The id the run should be saved under: the shared timer's, so every phone's copy is one run. */
@@ -231,7 +256,9 @@ object SessionLink {
         val app = context.applicationContext
         synchronized(lock) {
             val s = session
-            if (s != null && s.uploaded && !localOnly) {
+            // Even before the upload is confirmed: one may be on its way, and would leave the
+            // job's timer running with nobody on it.
+            if (s != null && !localOnly) {
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) {
                     putString("end", JSONObject().put("session", s.encode()).put("kind", kind).put("run", runId).toString())
                 }
@@ -253,8 +280,13 @@ object SessionLink {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val end = prefs.getString("end", null)?.let { JSONObject(it) } ?: return
         try {
-            val saved = SharedSession.decode(end.getString("session")) ?: return
-            val latest = client.get(saved.id) ?: return
+            val saved = SharedSession.decode(end.getString("session"))
+            val latest = saved?.let { client.get(it.id) }
+            if (latest == null) {
+                // Never uploaded: nothing to tell the server.
+                prefs.edit(commit = true) { remove("end") }
+                return
+            }
             val owner = AppDatabase.get(context).personDao().findOwner()
             when (end.getString("kind")) {
                 "finish" -> {
@@ -365,7 +397,10 @@ object SessionLink {
                 rt.listen(
                     listOf("${SessionClient.COLLECTION}/$id"),
                     onSubscribed = { connected.set(true); kicks.trySend(Unit) },
-                    onEvent = { _, record -> accept(SharedSession.fromJson(record)) }
+                    onEvent = { _, record ->
+                        accept(SharedSession.fromJson(record))
+                        kicks.trySend(Unit)   // a round of the loop checks for new crew members
+                    }
                 )
                 return   // closed on purpose
             } catch (_: IOException) {
@@ -408,7 +443,25 @@ object SessionLink {
         }
         val id = synchronized(lock) { session?.id } ?: return true
         val latest = client.get(id) ?: return false
-        return accept(latest)
+        if (accept(latest)) return true
+        fetchUnknownPeople(app)
+        return false
+    }
+
+    /** People on the crew that a sync already tried to bring, so it isn't asked again each round. */
+    private var askedFor = emptySet<String>()
+
+    /**
+     * Someone on the shared crew this phone doesn't have yet (they were added on another
+     * phone moments ago): sync now rather than at the next change, so they show up.
+     */
+    private suspend fun fetchUnknownPeople(app: Context) {
+        val crew = synchronized(lock) { session?.let { view().inputs.crewIds } }.orEmpty().toSet()
+        val unknown = crew - AppDatabase.get(app).personDao().everyone().map { it.id }.toSet()
+        if (unknown.isNotEmpty() && !askedFor.containsAll(unknown)) {
+            askedFor = askedFor + unknown
+            Sync.requestNow(app)
+        }
     }
 
     /**
@@ -514,6 +567,7 @@ object SessionLink {
     }
 
     private fun reset() {
+        askedFor = emptySet()
         session = null
         pending.clear()
         ownTimer = null

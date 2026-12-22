@@ -42,9 +42,14 @@ class SessionClient(val api: PocketBase) {
 
     fun get(id: String): SharedSession? = api.get(COLLECTION, id)?.let { SharedSession.fromJson(it) }
 
-    /** Every timer running or paused now, oldest first. */
-    fun active(): List<SharedSession> =
-        api.page(COLLECTION, "active != \"\"", 50).map { SharedSession.fromJson(it) }.sortedBy { it.startedAtServer }
+    /**
+     * Every timer running or paused now, oldest first, leaving out any started over a day
+     * before [serverNow]: a phone that died mid-run left it behind.
+     */
+    fun active(serverNow: Long = EditClock.now()): List<SharedSession> =
+        api.page(COLLECTION, "active != \"\"", 50).map { SharedSession.fromJson(it) }
+            .filter { serverNow - it.startedAtServer < STALE_MS }
+            .sortedBy { it.startedAtServer }
 
     /**
      * Makes [action] on the latest copy, starting from [current]. When another phone changed
@@ -96,6 +101,8 @@ class SessionClient(val api: PocketBase) {
 
     companion object {
         const val COLLECTION = "sessions"
+        /** As the server's own rule (pb_hooks/lib/sessions.js). */
+        const val STALE_MS = 24 * 60 * 60 * 1000L
         private const val ATTEMPTS = 5
     }
 }
