@@ -13,8 +13,7 @@ Claude Code reads this file before each step.
 - No push notifications. Phones on a job watch the session through the timer service, which
   keeps running while the phone is locked.
 - **Paces:** an admin sets the expected (default) paces, which are the window types' paces.
-  Each user sets their own paces and nobody else's. An admin sets the paces of a person with
-  no account.
+  Each user sets their own paces and nobody else's. An admin can change anyone's paces.
 - The server runs on the homelab, using PocketBase. Phones can reach it over Tailscale,
   WireGuard or public HTTPS.
 
@@ -84,9 +83,9 @@ PocketBase in Docker.
 
 - `users` (auth collection) with a `role` field: `admin` or `member`.
 - Each `people` record can point at a user (`user`).
-- **A person's paces** (interior, exterior and per window type) can be changed only by:
-  - the linked user, if the person has one
-  - an admin, if the person has no linked user (someone without the app)
+- **A person's paces** (interior, exterior and per window type) can be changed only by the
+  linked user or an admin. A person with no linked user (someone without the app) has their
+  paces set by an admin.
 - **Window type paces** are the expected (default) paces and can be changed only by an admin.
 
 ### Fields on every shared collection
@@ -125,9 +124,8 @@ list and back.
 
 - Every shared collection: list, view, create and update for any signed-in user. No API
   delete (deletes are the `deleted` flag).
-- `people`: paces can be changed only by the linked user, or by an admin when there is no
-  linked user. For example:
-  `(user != "" && user = @request.auth.id) || (user = "" && @request.auth.role = "admin") ||
+- `people`: paces can be changed only by the linked user or an admin. For example:
+  `@request.auth.role = "admin" || (user != "" && user = @request.auth.id) ||
   (@request.body.interiorPace:isset = false && @request.body.exteriorPace:isset = false &&
   @request.body.typePaces:isset = false)`.
   - Changing `user` (linking a person to an account) is admin-only.
@@ -140,11 +138,12 @@ list and back.
 
 A script in `server/tests/` that starts a throwaway PocketBase with the migrations and
 checks each rule with a member, the linked member and an admin. It covers:
-- pace edits: your own allowed; someone else's refused; an admin on a linked person refused;
-  an admin on an unlinked person allowed; window type paces admin-only
+- pace edits: your own allowed; someone else's refused; an admin on anyone allowed; window
+  type paces admin-only
 - cancelling a session
 - a stale write refused
 - one active session at a time
+
 It also checks the admin UI is refused on the public route.
 
 ## Step 2: shareable data (Room version 13)
@@ -282,8 +281,8 @@ Merging two people keeps the server's paces.
 
 ### Rules on the phone
 
-- Show pace edit controls only where the server would allow them: your own person, window
-  types for an admin, and people with no account for an admin.
+- Show pace edit controls only where the server would allow them: your own person for a
+  member, and every person and window type for an admin.
 - Settings are never synced.
 
 ### Tests
@@ -369,7 +368,7 @@ Merging two people keeps the server's paces.
 >   shared fields, unique names, rules and the `sessions` index
 > - `pb_hooks/` for `/api/time`, the latest-edit check and the session hooks
 > - the rule tests in `server/tests/`
-> - a README covering starting it, creating the first admin and member accounts, Tailscale
+> - a README covering starting it, creating the first admin and member accounts,
 >   setup for each route (Tailscale, WireGuard, public HTTPS), backups and restore, and
 >   upgrading PocketBase
 >
