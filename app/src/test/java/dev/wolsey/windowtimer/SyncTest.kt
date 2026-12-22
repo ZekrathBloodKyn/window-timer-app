@@ -17,6 +17,7 @@ import dev.wolsey.windowtimer.data.db.VisitRow
 import dev.wolsey.windowtimer.data.db.VisitWithPeople
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.sync.Auth
+import dev.wolsey.windowtimer.data.sync.SyncAccount
 import dev.wolsey.windowtimer.data.sync.SyncJson
 import dev.wolsey.windowtimer.data.sync.SyncRules
 import junit.framework.TestCase.assertEquals
@@ -236,5 +237,17 @@ class SyncTest {
         assertEquals(1_800_000_000_000L, Auth.expiresAt("eyJhbGciOiJIUzI1NiJ9.$payload.sig"))
         assertNull(Auth.expiresAt("not a token"))
         assertNull(Auth.expiresAt("a.b.c"))
+    }
+
+    @Test
+    fun onlyHttpsAddressesExceptTheTestServerInDebugBuilds() {
+        assertNull(SyncAccount.problemWith("https://timer.example.com", debug = false))
+        assertTrue(SyncAccount.problemWith("http://timer.example.com", debug = true) != null)
+        // The device tests' throwaway server: debug builds only.
+        assertNull(SyncAccount.problemWith("http://127.0.0.1:18090", debug = true))
+        assertTrue(SyncAccount.problemWith("http://127.0.0.1:18090", debug = false) != null)
+        // Not something that only starts like it.
+        assertTrue(SyncAccount.problemWith("http://127.0.0.1.example.com", debug = true) != null)
+        assertTrue(SyncAccount.problemWith("http://127.0.0.1:18090@example.com", debug = true) != null)
     }
 }

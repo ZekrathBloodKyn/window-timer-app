@@ -103,10 +103,12 @@ object SyncAccount {
 
     /**
      * Why an address can't be used, or null if it's fine. Only HTTPS: the sign-in token
-     * travels with every request.
+     * travels with every request. Debug builds ([debug]) also take http://127.0.0.1, for the
+     * device tests' throwaway server; their network config allows that one address too.
      */
-    fun problemWith(address: String): String? {
+    fun problemWith(address: String, debug: Boolean = dev.wolsey.windowtimer.BuildConfig.DEBUG): String? {
         val a = address.trim()
+        if (debug && Regex("""http://127\.0\.0\.1(:\d{1,5})?/?""").matches(a)) return null
         if (!a.startsWith("https://", ignoreCase = true)) return "Use an https:// address: $a"
         val host = a.substring(8).substringBefore('/')
         if (host.isBlank() || host.contains(' ')) return "Not a web address: $a"

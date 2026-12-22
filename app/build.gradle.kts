@@ -40,6 +40,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // For BuildConfig.DEBUG: debug builds may use the test server on 127.0.0.1 without HTTPS.
+        buildConfig = true
     }
     // The upgrade test builds each old database from the schemas Room saved.
     sourceSets {

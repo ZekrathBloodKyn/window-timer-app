@@ -30,6 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -228,9 +229,9 @@ object SessionLink {
     // ---------------------------------------------------------------- for the Timer screen
 
     /** The timers running on the server now, to offer joining; empty when signed out or offline. */
-    suspend fun activeSessions(context: Context): List<SharedSession> {
-        val (api, _) = Sync.server(context) ?: return emptyList()
-        return try {
+    suspend fun activeSessions(context: Context): List<SharedSession> = withContext(Dispatchers.IO) {
+        val (api, _) = Sync.server(context) ?: return@withContext emptyList()
+        try {
             SessionClient(api).active()
         } catch (_: IOException) {
             emptyList()
