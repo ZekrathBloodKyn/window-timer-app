@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-// The shared timer: one active session, versions checked, only the starter or an admin can
+// The shared timer: one active session per job, versions checked, only the starter or an admin can
 // cancel. See lib/sessions.js.
 
 onRecordCreateRequest((e) => {

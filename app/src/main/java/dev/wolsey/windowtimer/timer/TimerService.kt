@@ -16,9 +16,14 @@ import android.util.Log
 import dev.wolsey.windowtimer.MainActivity
 import dev.wolsey.windowtimer.alerts.AlertSettings
 import dev.wolsey.windowtimer.alerts.Alerts
+import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
+import dev.wolsey.windowtimer.data.db.Ids
 import dev.wolsey.windowtimer.data.db.Run
 import dev.wolsey.windowtimer.data.store.RunStore
+import dev.wolsey.windowtimer.data.sync.EditClock
+import dev.wolsey.windowtimer.data.sync.Sync
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +42,11 @@ class TimerService : Service() {
         const val ACTION_RETIME = "dev.wolsey.windowtimer.RETIME"
         /** Picks up the run saved in [ActiveRun], after Android killed the app mid-run. */
         const val ACTION_RESTORE = "dev.wolsey.windowtimer.RESTORE"
+        /** Joins a crew's shared timer ([EXTRA_SESSION]) that's already running. */
+        const val ACTION_JOIN = "dev.wolsey.windowtimer.JOIN"
+        /** Splits this phone's timer back out of one it joined automatically. */
+        const val ACTION_SEPARATE = "dev.wolsey.windowtimer.SEPARATE"
+        const val EXTRA_SESSION = "session"
         const val EXTRA_TOTAL_MS = "total_ms"
         const val EXTRA_JOB_NAME = "job_name"
         const val EXTRA_INTERIOR = "interior"
@@ -52,9 +62,12 @@ class TimerService : Service() {
 
         private const val CHANNEL_ID = "timer"
         private const val NOTIFICATION_ID = 1
+        private const val ENDED_NOTIFICATION_ID = 2
         private const val MAX_RUN_MS = 6 * 3_600_000L        // wake lock safety limit
         private const val MIN_RECORD_MS = 5_000L              // ignore runs shorter than this
         private const val OVERTIME_UPDATE_MS = 30_000L
+        /** A shared timer this far from this phone's clock is followed; less is left alone. */
+        private const val DRIFT_MS = 1_500L
 
         // Read by the UI to draw the countdown and checklist.
         @Volatile var running = false
@@ -90,6 +103,13 @@ class TimerService : Service() {
     private var exteriorCount = 0
     private var startedAt = 0L
     private var stopwatchEveryMs = 0L   // 0 = no repeating alert
+    private var interiorMsPlanned = 0L
+
+    /** Other phones' changes to the crew's shared timer (see SessionLink). */
+    private val shared = object : SessionLink.Listener {
+        override fun onShared(session: SharedSession, joined: Boolean) = follow(session, joined)
+        override fun onEnded(session: SharedSession) = endedElsewhere(session)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -115,10 +135,20 @@ class TimerService : Service() {
             }
             // No intent: Android restarted the service after killing it mid-run.
             ACTION_RESTORE, null -> if (!restore()) stopSelf(startId)
+            ACTION_JOIN -> SharedSession.decode(intent.getStringExtra(EXTRA_SESSION))?.let { s ->
+                if (!running) {
+                    follow(s, false)
+                    if (running) SessionLink.join(this, s, shared)
+                }
+            }
+            ACTION_SEPARATE -> SessionLink.separate(this)?.let { follow(it, false) }
             ACTION_FINISH -> finish(intent)
-            ACTION_CANCEL -> stop()
-            ACTION_PAUSE -> pause()
-            ACTION_RESUME -> resume()
+            ACTION_CANCEL -> {
+                SessionLink.cancel(this)
+                stop()
+            }
+            ACTION_PAUSE -> if (pause()) SessionLink.act(this, SessionAction.Pause(EditClock.now()))
+            ACTION_RESUME -> if (resume()) SessionLink.act(this, SessionAction.Resume(EditClock.now()))
             ACTION_RETIME -> {
                 // Planned counts edited mid-run come with the re-time; they're what gets
                 // recorded as planned when the run is finished.
@@ -127,11 +157,11 @@ class TimerService : Service() {
                     interiorCount = intent.getIntExtra(EXTRA_INTERIOR, interiorCount)
                     exteriorCount = intent.getIntExtra(EXTRA_EXTERIOR, exteriorCount)
                 }
-                retime(
-                    intent.getLongExtra(EXTRA_TOTAL_MS, 0L),
-                    intent.getLongExtra(EXTRA_INTERIOR_MS, 0L)
-                )
+                val total = intent.getLongExtra(EXTRA_TOTAL_MS, 0L)
+                val interior = intent.getLongExtra(EXTRA_INTERIOR_MS, 0L)
+                retime(total, interior)
                 persist()
+                if (running && !stopwatch && total > 0) SessionLink.act(this, SessionAction.Retime(total, interior))
             }
         }
         // While a run is going, ask Android to restart the service if it has to kill it.
@@ -150,6 +180,7 @@ class TimerService : Service() {
         // Fixed for the whole run, so changing settings mid-run can't shift the alerts.
         val plan = IntervalSettings.load(this)
         marks = if (stopwatchMode) emptyList() else buildMarks(total, interiorMs, plan)
+        interiorMsPlanned = interiorMs
         stopwatchEveryMs =
             if (stopwatchMode && plan.stopwatchAlerts) plan.stopwatchMinutes * 60_000L else 0L
         jobName = name
@@ -178,6 +209,103 @@ class TimerService : Service() {
             scheduleStopwatchAlert(0L)
         }
         persist()
+
+        // Shared with the crew once the server can be reached; the inputs follow from the screen.
+        SessionLink.begin(
+            this,
+            SharedSession(
+                id = Ids.new(),
+                jobId = "",
+                jobName = name,
+                status = SessionStatus.RUNNING,
+                startedAtServer = EditClock.now(),
+                totalMs = totalMs,
+                interiorMs = interiorMs,
+                stopwatch = stopwatchMode,
+                plan = plan,
+                stopwatchEveryMs = stopwatchEveryMs,
+                inputs = SessionInputs(breakdown = plannedBreakdown)
+            ),
+            shared
+        )
+    }
+
+    /**
+     * Follows the crew's shared timer [s]: starts timing it if nothing is running here, or
+     * moves this run to match it. Alerts whose time has passed count as done without
+     * sounding. [joined]: this phone just joined it automatically, so the notification offers
+     * to keep this phone's timer separate.
+     */
+    private fun follow(s: SharedSession, joined: Boolean) {
+        if (finishing) return
+        val elapsed = SessionClock.elapsedMs(s, EditClock.now())
+        val counts = Breakdown.decode(s.inputs.breakdown)
+        jobName = s.jobName
+        if (s.inputs.breakdown.isNotEmpty()) {
+            plannedBreakdown = s.inputs.breakdown
+            interiorCount = Breakdown.totalInterior(counts)
+            exteriorCount = Breakdown.totalExterior(counts)
+        }
+        val starting = !running
+        val timing = s.totalMs != totalMs || s.interiorMs != interiorMsPlanned ||
+                s.stopwatch != stopwatch || s.stopwatchEveryMs != stopwatchEveryMs
+        if (!starting && !timing && !joined && s.paused == paused && abs(elapsed - elapsedMs()) < DRIFT_MS) {
+            persist()
+            return
+        }
+
+        handler.removeCallbacksAndMessages(null)
+        stopwatch = s.stopwatch
+        totalMs = s.totalMs
+        interiorMsPlanned = s.interiorMs
+        stopwatchEveryMs = s.stopwatchEveryMs
+        marks = s.marks
+        if (starting || timing) firedCount = marks.count { it.timeMs <= elapsed }
+        else firedCount = maxOf(firedCount.coerceAtMost(marks.size), marks.count { it.timeMs <= elapsed - DRIFT_MS })
+        if (starting) startedAt = s.startedAtServer - EditClock.offsetMs
+        running = true
+        finishing = false
+        val wasPaused = paused
+        paused = s.paused
+        val text = when {
+            joined -> "Joined the crew's timer for ${s.jobName.ifBlank { "this job" }}"
+            paused -> "Paused"
+            stopwatch -> "Stopwatch running"
+            else -> "Timer running"
+        }
+        if (starting) {
+            try {
+                startForeground(NOTIFICATION_ID, buildNotification(text))
+            } catch (e: Exception) {
+                Log.w("TimerService", "Couldn't start following the shared timer", e)
+                running = false
+                paused = false
+                return
+            }
+        }
+        if (paused) {
+            pausedElapsedMs = elapsed
+            if (!wasPaused) Alerts.stop()
+            wakeLock?.let { if (it.isHeld) it.release() }
+            wakeLock = null
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
+        } else {
+            startRealtime = SystemClock.elapsedRealtime() - elapsed
+            holdWakeLock()
+            scheduleRemaining(elapsed)
+            if (joined) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
+        }
+        persist()
+    }
+
+    /** The crew's timer was finished or cancelled on another phone. */
+    private fun endedElsewhere(s: SharedSession) {
+        if (!running || finishing) return
+        stop()
+        val text = if (s.status == SessionStatus.FINISHED) "Finished on another phone" else "Cancelled on another phone"
+        getSystemService(NotificationManager::class.java).notify(ENDED_NOTIFICATION_ID, endedNotification(text))
+        // The run comes from the phone that finished it.
+        if (s.status == SessionStatus.FINISHED) Sync.requestNow(this)
     }
 
     /**
@@ -225,6 +353,8 @@ class TimerService : Service() {
             scheduleRemaining(elapsed)
         }
         persist()
+        // Carry on following the crew's timer, and catch up with it.
+        SessionLink.restore(this, shared)?.let { if (it.uploaded) follow(it, false) }
         return true
     }
 
@@ -261,8 +391,9 @@ class TimerService : Service() {
             .apply { acquire(totalMs + MAX_RUN_MS) }
     }
 
-    private fun pause() {
-        if (!running || paused) return
+    /** Returns true if it paused. */
+    private fun pause(): Boolean {
+        if (!running || paused) return false
         pausedElapsedMs = elapsedMs()
         paused = true
         Alerts.stop()
@@ -273,10 +404,12 @@ class TimerService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         persist()
+        return true
     }
 
-    private fun resume() {
-        if (!running || !paused) return
+    /** Returns true if it resumed. */
+    private fun resume(): Boolean {
+        if (!running || !paused) return false
         val elapsed = pausedElapsedMs
         // Shift the start so elapsedMs() carries on from where it stopped.
         startRealtime = SystemClock.elapsedRealtime() - elapsed
@@ -285,6 +418,7 @@ class TimerService : Service() {
         holdWakeLock()
         scheduleRemaining(elapsed)
         persist()
+        return true
     }
 
     /** Schedules everything still to come, given how much time has elapsed. */
@@ -316,6 +450,7 @@ class TimerService : Service() {
         val elapsed = elapsedMs()
 
         totalMs = total
+        interiorMsPlanned = interior
         // The same call start() makes to build the marks:
         marks = buildMarks(total, interior, IntervalSettings.load(this))
         firedCount = marks.count { it.timeMs <= elapsed }
@@ -411,8 +546,11 @@ class TimerService : Service() {
         val noPlan = stopwatch && interiorCount + exteriorCount == 0
         val doneBreakdown = intent.getStringExtra(EXTRA_DONE_BREAKDOWN).orEmpty()
 
+        // Saved under the shared timer's id, so the crew's phones end up with one run.
+        val runId = SessionLink.runId().orEmpty()
         val run = if (actual >= MIN_RECORD_MS) {
             Run(
+                id = runId,
                 jobName = jobName,
                 startedAt = startedAt,
                 plannedMs = totalMs,
@@ -430,6 +568,8 @@ class TimerService : Service() {
         scope.launch {
             try {
                 run?.let { RunStore.add(applicationContext, it) }
+                if (run != null) SessionLink.finish(applicationContext, runId)
+                else SessionLink.cancel(applicationContext)
                 // Saved, so there's nothing left to pick back up.
                 ActiveRun.clear(applicationContext)
             } catch (e: Exception) {
@@ -451,6 +591,7 @@ class TimerService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         ActiveRun.clear(this)
+        SessionLink.detach(this)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -471,12 +612,38 @@ class TimerService : Service() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE
         )
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Window Timer")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentIntent(openApp)
             .setOngoing(true)
+        if (SessionLink.sharing.value.autoJoined) {
+            val separate = PendingIntent.getService(
+                this, 1,
+                Intent(this, TimerService::class.java).setAction(ACTION_SEPARATE),
+                PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(
+                Notification.Action.Builder(null, "Keep separate", separate).build()
+            )
+        }
+        return builder.build()
+    }
+
+    private fun endedNotification(text: String): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        return Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle("Window Timer")
+            .setContentText(text)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentIntent(openApp)
+            .setAutoCancel(true)
             .build()
     }
 }

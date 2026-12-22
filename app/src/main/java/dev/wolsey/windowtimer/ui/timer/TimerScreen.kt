@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.timer.NOT_HERE_MS
+import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.TimerService
 import dev.wolsey.windowtimer.ui.jobs.JobNotesSection
 import dev.wolsey.windowtimer.ui.jobs.ReminderPopup
@@ -55,6 +56,8 @@ fun TimerScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val crews by viewModel.crews.collectAsStateWithLifecycle()
+    val sharing by viewModel.sharing.collectAsStateWithLifecycle()
+    val joinable by viewModel.joinable.collectAsStateWithLifecycle()
     // What's typed is read straight from the ViewModel, so text fields never lag behind.
     val inputs = viewModel.inputs
     val run = inputs.run
@@ -101,6 +104,8 @@ fun TimerScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TimerHeader(onOpenSettings, onOpenJobs, onOpenHistory, onOpenRoute)
+
+        if (!running) JoinCrewTimers(joinable, viewModel::joinCrewTimer)
 
         ModeChips(
             isStopwatch = state.isStopwatch,
@@ -197,6 +202,7 @@ fun TimerScreen(
             state.interiorCount, state.exteriorCount
         )
         ClockText(state.isStopwatch, running, state.paused, state.canStart, state.elapsedMs, state.total)
+        if (running) SharingLine(sharing, viewModel::keepSeparate)
         if (!state.isStopwatch) MarkList(
             marks = state.marks,
             windows = state.windows,
@@ -222,13 +228,15 @@ fun TimerScreen(
 
     @Suppress("AssignedValueIsNeverRead")
     if (confirmCancel) {
-        DiscardRunDialog(
-            onDiscard = {
-                confirmCancel = false
-                viewModel.discardRun()
-            },
-            onKeep = { confirmCancel = false }
-        )
+        val onDiscard = {
+            confirmCancel = false
+            viewModel.discardRun()
+        }
+        if (sharing.mode == SessionLink.Mode.SHARED) {
+            DiscardSharedRunDialog(sharing.canCancel, onDiscard, onKeep = { confirmCancel = false })
+        } else {
+            DiscardRunDialog(onDiscard = onDiscard, onKeep = { confirmCancel = false })
+        }
     }
 
     @Suppress("AssignedValueIsNeverRead")

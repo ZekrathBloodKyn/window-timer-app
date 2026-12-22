@@ -25,8 +25,9 @@ object RunStore {
     }
 
     /** Saves a new run and its crew, linked to its job, and returns its id. */
+    /** Saves [run] under its own id when it has one (a shared timer's run), otherwise a new one. */
     private suspend fun insert(db: AppDatabase, run: Run, jobId: String?): String {
-        val id = Ids.new()
+        val id = run.id.ifEmpty { Ids.new() }
         db.runDao().insert(run.copy(id = id).toRow(jobId, EditClock.now()))
         writeCrew(db, id, run.crew)
         return id

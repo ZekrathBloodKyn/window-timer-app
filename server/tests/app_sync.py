@@ -97,7 +97,7 @@ try:
     adb("install", "-r", "-t", APK, check=True, capture_output=True)
     adb("install", "-r", "-t", TEST_APK, check=True, capture_output=True)
     out = adb("shell", "am", "instrument", "-w",
-              "-e", "class", "dev.wolsey.windowtimer.SyncServerTest",
+              "-e", "class", "dev.wolsey.windowtimer.SyncServerTest,dev.wolsey.windowtimer.SessionServerTest",
               "-e", "server", f"http://127.0.0.1:{PORT}",
               "-e", "adminEmail", "admin@test.local",
               "-e", "memberEmail", "member@test.local",

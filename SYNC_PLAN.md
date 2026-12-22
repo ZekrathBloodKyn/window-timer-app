@@ -371,12 +371,27 @@ Merging two people keeps the server's paces.
 
 ## Step 4: synced timer
 
+In progress. Built: `timer/SharedSession.kt` (the record, its clock, actions worked out
+again on a newer copy, joining and leaving), `data/sync/SessionClient.kt` and
+`data/sync/Realtime.kt` (the server), `timer/SessionLink.kt` (following the timer from the
+service), and the Timer screen's join card and sharing line. Checked: `SharedTimerTest`
+(JVM) and `SessionServerTest` against a real PocketBase on the emulator. Still to do: the
+two-device check. Where it differs from the plan below:
+
+- Sessions are keyed by the job's **name**, so a phone that typed the name without saving
+  the job still meets the crew's timer.
+- Everything entered for the run (counts, crew, arrival and leaving times, address) is
+  shared, not only the timing; the screen follows other phones' changes.
+- Discarding: the starter or an admin stops the timer for everyone; anyone else leaves it.
+- Pending finishes and cancels that couldn't reach the server are sent at the next data sync.
+
 ### `sessions` fields
 
 - `jobId`, `jobName`, `startedBy` (user)
 - `status`: `running`, `paused`, `finished` or `cancelled`
-- `active` (text): `"active"` while running or paused, `""` otherwise. A unique index on
-  `active` that skips `""` guarantees only one running or paused session.
+- `active` (text): the job's key while running or paused (its id, or its name for a job
+  that isn't saved), `""` otherwise. A unique index on `active` that skips `""` guarantees
+  one running or paused session **per job**: two crews on two jobs each have their own.
 - `startedAtServer` (ms, server time), `pausedAtServer` (ms or null), `pausedTotalMs`
 - `totalMs`, `interiorMs`, `stopwatch` (bool)
 - `plan` (JSON snapshot of the interval settings, so every phone builds the same marks)
@@ -388,8 +403,8 @@ Merging two people keeps the server's paces.
 - Any signed-in user can create a session and update it (start, pause, resume, finish,
   re-estimate).
 - Only `startedBy` or an admin can set `status = cancelled`.
-- **One session at a time:** a create hook checks for an active session first and, if there
-  is one, refuses with its id so the phone joins it. The unique index on `active` backs this
+- **One session per job:** a create hook checks for an active session on the same job first
+  and, if there is one, refuses with its id so the phone joins it. The unique index on `active` backs this
   up when two phones start at the same moment.
 - **Versions:** every update sends the `version` it was based on. A hook refuses (409) a
   mismatch and otherwise adds 1. On 409 the phone reloads the session and reapplies the
@@ -411,9 +426,17 @@ Merging two people keeps the server's paces.
   saves the run and the `finished` status in one batch request. The other phones see
   `finished`, stop their timers and get the run in the next pull.
 - **Server unreachable at start:** the phone runs a local-only timer as it does today. On
-  reconnect, if no session started meanwhile, it uploads its timer as the session.
-  - **(deferred)** What happens when another session started meanwhile. Decide with the
-    user at the start of step 4.
+  reconnect it uploads its timer as the session, keeping the session id it made at the
+  start, so a retried upload can't make two. Decided with the user (2026-12-22):
+  - **Nothing running for that job:** the upload becomes the job's session.
+  - **The same job already has a session:** the server refuses with that session's id and
+    the phone **joins it automatically**. The other session's start and times stay as they
+    are; this phone's person joins its crew with their own start time (and their offline
+    pauses as time away). The notification offers **Keep separate**, which splits this
+    phone's timer back out as its own local run; the phone keeps its own timing until the
+    run is saved so that's possible.
+  - **Another job has a session:** not a clash; each job has its own.
+  - **A timer finished while offline** is just a run and goes up with the data sync.
 - **Losing the connection mid-session:** the phone keeps timing from its last known state
   and applies the session's changes when it reconnects.
 

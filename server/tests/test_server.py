@@ -289,13 +289,26 @@ def main():
 
     s_status, s = expect("anyone can start a session", call("POST", records("sessions", alice), session(startedBy=bob_id), alice), 200)
     check("the starter is the signed-in user, whatever is sent", s.get("startedBy") == alice_id, s)
-    check("a new session starts at version 1 and is active", s.get("version") == 1 and s.get("active") == "active", s)
-    status, body = expect("a second start is told to join", call("POST", records("sessions", bob), session(), bob), 409)
+    check("a new session starts at version 1 and is active for its job",
+          s.get("version") == 1 and s.get("active") == "job:smith home", s)
+    status, body = expect("a second start on the same job is told to join",
+                          call("POST", records("sessions", bob), session(jobName=" SMITH home "), bob), 409)
     check("…and is given the running session's id", isinstance(body, dict) and body.get("data", {}).get("sessionId") == s["id"], body)
+    other = new_id()
+    status, body = expect("another job can have its own session at the same time",
+                          call("POST", records("sessions", bob), session(id=other, jobId="", jobName="Jones"), bob), 200)
+    check("…with the id the phone made for it", body.get("id") == other, body)
+    expect("a retried upload with the same id doesn't make a second session",
+           call("POST", records("sessions", bob), session(id=other, jobId="", jobName="Jones"), bob), (400, 409))
+    a = call("POST", records("sessions", bob), session(jobId="", jobName=""), bob)
+    b = call("POST", records("sessions", alice), session(jobId="", jobName=""), alice)
+    check("sessions with no job name never clash", a[0] == 200 and b[0] == 200, (a, b))
+    for done in (other, a[1].get("id"), b[1].get("id")):
+        call("PATCH", records("sessions", admin, f"/{done}"), {"status": "cancelled", "version": 1}, admin)
     sid = s["id"]
     upd = lambda token, **f: call("PATCH", records("sessions", token, f"/{sid}"), f, token)
     status, body = expect("anyone can pause", upd(bob, status="paused", pausedAtServer=now(), version=1), 200)
-    check("each change adds 1 to the version", body.get("version") == 2 and body.get("active") == "active", body)
+    check("each change adds 1 to the version", body.get("version") == 2 and body.get("active") == "job:smith home", body)
     status, body = expect("a change based on an old version is refused", upd(alice, status="running", version=1), 409)
     check("…and says the current version", isinstance(body, dict) and body.get("data", {}).get("version") == 2, body)
     expect("a change without a version is refused", upd(alice, status="running"), 400)
@@ -331,7 +344,7 @@ def main():
     [t.join() for t in threads]
     check("of six sessions started at once, exactly one starts",
           results.count(200) == 1 and results.count(409) == 5, results)
-    status, body = call("GET", records("sessions", bob, "?filter=" + urllib.request.quote("active='active'")), token=bob)
+    status, body = call("GET", records("sessions", bob, "?filter=" + urllib.request.quote("active!=''")), token=bob)
     check("…and only one is active", body.get("totalItems") == 1, body)
 
     print("\n-- superuser sign-in limited by address")

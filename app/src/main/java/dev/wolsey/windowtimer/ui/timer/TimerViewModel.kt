@@ -31,6 +31,8 @@ import dev.wolsey.windowtimer.timer.ActiveRun
 import dev.wolsey.windowtimer.timer.Availability
 import dev.wolsey.windowtimer.timer.AvailabilityCodec
 import dev.wolsey.windowtimer.timer.IntervalSettings
+import dev.wolsey.windowtimer.timer.SessionAction
+import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.TimerService
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.interiorMillis
@@ -132,6 +134,13 @@ class TimerViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
     val crewEditor = NameCheckedEditor<SavedCrew>(viewModelScope) { SavedCrewStore.save(app, it) }
 
+    /** Whether the run is shared with the crew's phones. */
+    val sharing: StateFlow<SessionLink.Sharing> = SessionLink.sharing
+
+    /** Crew timers running on the server that this phone could join, while it isn't timing. */
+    private val _joinable = MutableStateFlow<List<JoinOffer>>(emptyList())
+    val joinable: StateFlow<List<JoinOffer>> = _joinable
+
     init {
         // Poll the service only while the screen's state is being watched.
         viewModelScope.launch {
@@ -140,6 +149,24 @@ class TimerViewModel(
                     service.value = ServiceState.now()
                     delay(250)
                 }
+            }
+        }
+        // Look for crew timers to join, while the screen is watched and nothing is running.
+        viewModelScope.launch {
+            service.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
+                while (watched) {
+                    _joinable.value = if (TimerService.running) emptyList()
+                    else SessionLink.activeSessions(app).map { s ->
+                        JoinOffer(s, people.value.firstOrNull { it.userId == s.startedBy && s.startedBy.isNotEmpty() }?.name)
+                    }
+                    delay(JOIN_POLL_MS)
+                }
+            }
+        }
+        // What other phones enter for the shared run shows here too.
+        viewModelScope.launch {
+            SessionLink.remote.collect { s ->
+                if (s != null) update(share = false) { it.copy(run = it.run.following(s), stopwatchMode = s.stopwatch) }
             }
         }
         // The Standard row is always there to start with.
@@ -154,7 +181,8 @@ class TimerViewModel(
         // Start with the crew from the last run, or just "Me" the first time.
         viewModelScope.launch {
             people.collect { list ->
-                if (list.isNotEmpty() && list.none { it.id in inputs.run.crewIds }) {
+                // Not while running: a shared run's crew may be people this phone hasn't received yet.
+                if (list.isNotEmpty() && !TimerService.running && list.none { it.id in inputs.run.crewIds }) {
                     val last = PersonStore.lastCrewIds(app).filter { id -> list.any { it.id == id } }
                     updateRun {
                         it.copy(crewIds = last.ifEmpty { listOfNotNull(list.firstOrNull { p -> p.isOwner }?.id) })
@@ -180,7 +208,9 @@ class TimerViewModel(
     fun onRunningChanged(running: Boolean) {
         if (!running) return
         interrupted.value = null
+        _joinable.value = emptyList()
         RunInputs.save(app, inputs.run)
+        SessionLink.act(app, SessionAction.Inputs(inputs.run.toSession()))
         retimeFromAvailability()
     }
 
@@ -379,6 +409,22 @@ class TimerViewModel(
         toast("Planned windows updated")
     }
 
+    /** Joins a crew timer that's already running, as this phone's person. */
+    fun joinCrewTimer(offer: JoinOffer) {
+        _joinable.value = emptyList()
+        update(share = false) { it.copy(run = it.run.following(offer.session), stopwatchMode = offer.session.stopwatch) }
+        ContextCompat.startForegroundService(
+            app,
+            serviceIntent(TimerService.ACTION_JOIN).putExtra(TimerService.EXTRA_SESSION, offer.session.encode())
+        )
+    }
+
+    /** Splits this phone's timer back out of the crew's, which it joined automatically. */
+    fun keepSeparate() {
+        app.startService(serviceIntent(TimerService.ACTION_SEPARATE))
+        toast("Timing this phone's run on its own")
+    }
+
     fun resumeInterrupted() {
         interrupted.value = null
         ContextCompat.startForegroundService(app, serviceIntent(TimerService.ACTION_RESTORE))
@@ -415,16 +461,27 @@ class TimerViewModel(
         service.update { it.copy(fired = 0) }
     }
 
-    private fun updateRun(change: (RunInputs) -> RunInputs) = update { it.copy(run = change(it.run)) }
+    private fun updateRun(change: (RunInputs) -> RunInputs) = update(share = true) { it.copy(run = change(it.run)) }
 
-    /** Changes what's entered and saves it: for Android, and with the run while one is going. */
-    private fun update(change: (TimerInputs) -> TimerInputs) {
+    /**
+     * Changes what's entered and saves it: for Android, and with the run while one is going.
+     * While running, a change made here is shared with the crew's timer ([share]); one that
+     * came from it isn't sent back.
+     */
+    private fun update(share: Boolean = true, change: (TimerInputs) -> TimerInputs) {
         val new = change(inputs)
+        if (new == inputs) return
+        val before = inputs.run
         inputs = new
         handle[KEY_RUN] = new.run.encode()
         handle[KEY_STOPWATCH] = new.stopwatchMode
         handle[KEY_CONSTRUCTION] = new.saveAsConstruction
-        if (TimerService.running) RunInputs.save(app, new.run)
+        if (TimerService.running) {
+            RunInputs.save(app, new.run)
+            if (share && new.run.toSession() != before.toSession()) {
+                SessionLink.act(app, SessionAction.Inputs(new.run.toSession()))
+            }
+        }
     }
 
     /**
@@ -433,7 +490,9 @@ class TimerViewModel(
      * mid-run), it comes back from the saved run. Otherwise the screen starts empty.
      */
     private fun restoreInputs(): TimerInputs {
-        val run = RunInputs.decode(handle.get<String>(KEY_RUN)) ?: RunInputs.load(app)
+        val shared = SessionLink.current(app)
+        val run = (RunInputs.decode(handle.get<String>(KEY_RUN)) ?: RunInputs.load(app))
+            ?.let { if (shared != null && TimerService.running) it.following(shared) else it }
         return TimerInputs(
             run = run ?: TimerInputs().run,
             stopwatchMode = handle[KEY_STOPWATCH] ?: false,
@@ -452,5 +511,7 @@ class TimerViewModel(
         const val KEY_CONSTRUCTION = "construction"
         /** How long state keeps updating after the screen stops watching, e.g. over a rotation. */
         const val STOP_AFTER_MS = 5_000L
+        /** How often to look for crew timers to join while the screen is open. */
+        const val JOIN_POLL_MS = 10_000L
     }
 }

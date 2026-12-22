@@ -110,6 +110,8 @@ object Sync {
                 rewriteSettings(context, people, types)
             }
             engine.run()
+            // A shared timer this phone finished or cancelled while it couldn't reach the server.
+            dev.wolsey.windowtimer.timer.SessionLink.sendPendingEnd(context, SessionClient(api))
             SyncAccount.syncFinished(context, null, engine.refused)
             Outcome.DONE
         } catch (_: SignedOutException) {
@@ -124,6 +126,29 @@ object Sync {
         } catch (e: org.json.JSONException) {
             SyncAccount.syncFinished(context, "Unexpected answer from the server: ${e.message}")
             Outcome.FAILED
+        }
+    }
+
+    /**
+     * The server and the account signed in, for the shared timer; null when signed out, or
+     * when no address answers. Confirms the token works (see [PocketBase.check]).
+     */
+    suspend fun server(context: Context): Pair<PocketBase, Auth>? = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        val auth = SyncAccount.currentAuth(app) ?: return@withContext null
+        if (SyncAccount.status.value.needsSignIn) return@withContext null
+        val api = reach(app, auth.token) ?: return@withContext null
+        try {
+            val fresh = api.check(auth)
+            if (fresh != auth) SyncAccount.saveAuth(app, fresh)
+            api to fresh
+        } catch (_: SignedOutException) {
+            SyncAccount.setNeedsSignIn(app, true)
+            null
+        } catch (_: IOException) {
+            null
+        } catch (_: ApiException) {
+            null
         }
     }
 

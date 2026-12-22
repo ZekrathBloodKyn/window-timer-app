@@ -1,0 +1,303 @@
+package dev.wolsey.windowtimer.timer
+
+import dev.wolsey.windowtimer.data.Gap
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Where a shared timer is. Running and paused are active; the others have ended. */
+enum class SessionStatus(val wire: String) {
+    RUNNING("running"), PAUSED("paused"), FINISHED("finished"), CANCELLED("cancelled");
+
+    val ended: Boolean get() = this == FINISHED || this == CANCELLED
+
+    companion object {
+        fun of(wire: String) = entries.firstOrNull { it.wire == wire } ?: CANCELLED
+    }
+}
+
+/**
+ * What the crew entered for the run, shared with the timer: the planned counts (Breakdown
+ * JSON), who's on the crew, their arrival and leaving times (AvailabilityCodec text, as
+ * offsets from the timer's start), who has "times unknown" on, and the job's address.
+ */
+data class SessionInputs(
+    val breakdown: String = "",
+    val crewIds: List<String> = emptyList(),
+    val availability: String = "",
+    val unknownIds: String = "",
+    val address: String = ""
+)
+
+/**
+ * The crew's shared timer: one record on the server (the `sessions` collection) that every
+ * phone on the job follows. Times are server time, so phones whose clocks differ agree.
+ * [version] is 0 for a timer this phone hasn't been able to upload yet.
+ */
+data class SharedSession(
+    val id: String,
+    val jobId: String,
+    val jobName: String,
+    val status: SessionStatus,
+    val startedAtServer: Long,
+    val pausedAtServer: Long = 0L,      // 0 = not paused
+    val pausedTotalMs: Long = 0L,
+    val totalMs: Long,
+    val interiorMs: Long,
+    val stopwatch: Boolean,
+    val plan: IntervalPlan,
+    val stopwatchEveryMs: Long = 0L,
+    val inputs: SessionInputs = SessionInputs(),
+    val startedBy: String = "",
+    val version: Int = 0
+) {
+    val uploaded: Boolean get() = version > 0
+    val paused: Boolean get() = status == SessionStatus.PAUSED
+
+    /** The alerts, built the same way on every phone from the shared plan. */
+    val marks: List<Mark> get() = if (stopwatch) emptyList() else buildMarks(totalMs, interiorMs, plan)
+
+    /** Everything, for creating it on the server. */
+    fun toCreate(): JSONObject = fields().put("id", id).put("jobId", jobId).put("startedAtServer", startedAtServer)
+
+    /** What a change can touch, with the version it's based on. */
+    fun toUpdate(basedOn: Int): JSONObject = fields().put("version", basedOn)
+
+    private fun fields(): JSONObject = JSONObject()
+        .put("jobName", jobName)
+        .put("status", status.wire)
+        .put("pausedAtServer", pausedAtServer)
+        .put("pausedTotalMs", pausedTotalMs)
+        .put("totalMs", totalMs)
+        .put("interiorMs", interiorMs)
+        .put("stopwatch", stopwatch)
+        .put("plan", JSONObject()
+            .put("count", plan.count)
+            .put("separate", plan.separate)
+            .put("interiorCount", plan.interiorCount)
+            .put("exteriorCount", plan.exteriorCount)
+            .put("interiorFirst", plan.interiorFirst)
+            .put("stopwatchAlerts", plan.stopwatchAlerts)
+            .put("stopwatchMinutes", plan.stopwatchMinutes)
+            .put("stopwatchEveryMs", stopwatchEveryMs)
+            .put("address", inputs.address))
+        .put("breakdown", if (inputs.breakdown.isBlank()) JSONArray() else JSONArray(inputs.breakdown))
+        .put("crew", JSONObject().put("ids", JSONArray(inputs.crewIds)).put("unknown", inputs.unknownIds))
+        .put("availability", JSONObject().put("times", inputs.availability))
+
+    /** As this phone keeps it between app starts. */
+    fun encode(): String = toCreate().put("version", version).put("startedBy", startedBy).toString()
+
+    companion object {
+        /** Reads a record from the server, or what [encode] wrote. */
+        fun fromJson(o: JSONObject): SharedSession {
+            val plan = o.optJSONObject("plan") ?: JSONObject()
+            val d = IntervalPlan()
+            val crew = o.optJSONObject("crew") ?: JSONObject()
+            val ids = crew.optJSONArray("ids") ?: JSONArray()
+            val breakdown = o.optJSONArray("breakdown")
+            return SharedSession(
+                id = o.getString("id"),
+                jobId = o.optString("jobId"),
+                jobName = o.optString("jobName"),
+                status = SessionStatus.of(o.optString("status")),
+                startedAtServer = o.optLong("startedAtServer"),
+                pausedAtServer = o.optLong("pausedAtServer"),
+                pausedTotalMs = o.optLong("pausedTotalMs"),
+                totalMs = o.optLong("totalMs"),
+                interiorMs = o.optLong("interiorMs"),
+                stopwatch = o.optBoolean("stopwatch"),
+                plan = IntervalPlan(
+                    count = plan.optInt("count", d.count),
+                    separate = plan.optBoolean("separate", d.separate),
+                    interiorCount = plan.optInt("interiorCount", d.interiorCount),
+                    exteriorCount = plan.optInt("exteriorCount", d.exteriorCount),
+                    interiorFirst = plan.optBoolean("interiorFirst", d.interiorFirst),
+                    stopwatchAlerts = plan.optBoolean("stopwatchAlerts", d.stopwatchAlerts),
+                    stopwatchMinutes = plan.optInt("stopwatchMinutes", d.stopwatchMinutes)
+                ),
+                stopwatchEveryMs = plan.optLong("stopwatchEveryMs"),
+                inputs = SessionInputs(
+                    breakdown = if (breakdown == null || breakdown.length() == 0) "" else breakdown.toString(),
+                    crewIds = (0 until ids.length()).map { ids.get(it).toString() },
+                    availability = o.optJSONObject("availability")?.optString("times").orEmpty(),
+                    unknownIds = crew.optString("unknown"),
+                    address = plan.optString("address")
+                ),
+                startedBy = o.optString("startedBy"),
+                version = o.optInt("version")
+            )
+        }
+
+        fun decode(text: String?): SharedSession? = try {
+            text?.let { fromJson(JSONObject(it)) }
+        } catch (_: Exception) {
+            null
+        }
+    }
+}
+
+/** The shared timer's clock: how long it has run, and pausing and resuming it. */
+object SessionClock {
+
+    /** How long [s] has been timing at server time [serverNow], leaving out pauses. */
+    fun elapsedMs(s: SharedSession, serverNow: Long): Long {
+        val until = if (s.paused && s.pausedAtServer > 0) s.pausedAtServer else serverNow
+        return (until - s.startedAtServer - s.pausedTotalMs).coerceAtLeast(0L)
+    }
+
+    fun paused(s: SharedSession, at: Long): SharedSession =
+        if (s.status != SessionStatus.RUNNING) s
+        else s.copy(status = SessionStatus.PAUSED, pausedAtServer = at)
+
+    fun resumed(s: SharedSession, at: Long): SharedSession =
+        if (s.status != SessionStatus.PAUSED) s
+        else s.copy(
+            status = SessionStatus.RUNNING,
+            pausedTotalMs = s.pausedTotalMs + (at - s.pausedAtServer).coerceAtLeast(0L),
+            pausedAtServer = 0L
+        )
+}
+
+/**
+ * Something done to the shared timer on this phone. Each is sent as a change to the latest
+ * copy; when another phone changed the timer first, it's worked out again on the newer copy,
+ * and dropped if it no longer makes sense (pausing a timer that's already paused).
+ */
+sealed interface SessionAction {
+    /** The changed timer, or null when there's nothing to change. */
+    fun applyTo(s: SharedSession): SharedSession?
+
+    data class Pause(val at: Long) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status == SessionStatus.RUNNING) SessionClock.paused(s, at) else null
+    }
+
+    data class Resume(val at: Long) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status == SessionStatus.PAUSED) SessionClock.resumed(s, at) else null
+    }
+
+    /** A new estimate, for example after someone arrives or the counts change. */
+    data class Retime(val totalMs: Long, val interiorMs: Long) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status.ended || (s.totalMs == totalMs && s.interiorMs == interiorMs)) null
+            else s.copy(totalMs = totalMs, interiorMs = interiorMs)
+    }
+
+    data class Inputs(val inputs: SessionInputs) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status.ended || s.inputs == inputs) null else s.copy(inputs = inputs)
+    }
+
+    data object Finish : SessionAction {
+        override fun applyTo(s: SharedSession) = if (s.status.ended) null else s.copy(status = SessionStatus.FINISHED)
+    }
+
+    data object Cancel : SessionAction {
+        override fun applyTo(s: SharedSession) = if (s.status.ended) null else s.copy(status = SessionStatus.CANCELLED)
+    }
+
+    /** This phone's person joins the crew (see [SessionMerge.join]). */
+    data class Join(val personId: String, val startedAtServer: Long, val away: List<Gap>) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status.ended) null else SessionMerge.join(s, personId, startedAtServer, away)
+    }
+
+    /** This phone's person leaves the crew, as when keeping their timer separate. */
+    data class Leave(val personId: String) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status.ended) null else SessionMerge.leave(s, personId)
+    }
+
+    fun encode(): JSONObject = when (this) {
+        is Pause -> JSONObject().put("a", "pause").put("at", at)
+        is Resume -> JSONObject().put("a", "resume").put("at", at)
+        is Retime -> JSONObject().put("a", "retime").put("total", totalMs).put("interior", interiorMs)
+        is Inputs -> JSONObject().put("a", "inputs").put("inputs", JSONObject()
+            .put("breakdown", inputs.breakdown).put("crew", JSONArray(inputs.crewIds))
+            .put("availability", inputs.availability).put("unknown", inputs.unknownIds)
+            .put("address", inputs.address))
+        Finish -> JSONObject().put("a", "finish")
+        Cancel -> JSONObject().put("a", "cancel")
+        is Join -> JSONObject().put("a", "join").put("person", personId).put("at", startedAtServer)
+            .put("away", JSONArray().apply { away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) } })
+        is Leave -> JSONObject().put("a", "leave").put("person", personId)
+    }
+
+    companion object {
+        fun decode(o: JSONObject): SessionAction? = when (o.optString("a")) {
+            "pause" -> Pause(o.getLong("at"))
+            "resume" -> Resume(o.getLong("at"))
+            "retime" -> Retime(o.getLong("total"), o.getLong("interior"))
+            "inputs" -> o.getJSONObject("inputs").let { i ->
+                val crew = i.getJSONArray("crew")
+                Inputs(SessionInputs(i.getString("breakdown"), (0 until crew.length()).map { crew.getString(it) },
+                    i.getString("availability"), i.getString("unknown"), i.optString("address")))
+            }
+            "finish" -> Finish
+            "cancel" -> Cancel
+            "join" -> o.getJSONArray("away").let { a ->
+                Join(o.getString("person"), o.getLong("at"),
+                    (0 until a.length()).map { Gap(a.getJSONArray(it).getLong(0), a.getJSONArray(it).getLong(1)) })
+            }
+            "leave" -> Leave(o.getString("person"))
+            else -> null
+        }
+    }
+}
+
+/** Joining a timer that was started without this phone, and leaving it again. */
+object SessionMerge {
+
+    /**
+     * [personId] joins [s]'s crew, having started their own timer at [startedAtServer] and
+     * stepped away for [away] (offsets from their own start). Their start and time away are
+     * moved onto [s]'s clock; anything before [s] started is dropped. Someone already on the
+     * crew is left as they are, and so is everything else about [s].
+     */
+    fun join(s: SharedSession, personId: String, startedAtServer: Long, away: List<Gap>): SharedSession? {
+        if (personId in s.inputs.crewIds) return null
+        // Where their start falls on the shared clock. When the shared timer was paused isn't
+        // kept, only for how long, so this counts from its start as if it hadn't paused
+        // before they began: at worst their start shows a little late.
+        val shift = startedAtServer - s.startedAtServer
+        val start = shift.coerceAtLeast(0L)
+        val gaps = away.mapNotNull {
+            val from = (it.fromMs + shift).coerceAtLeast(0L)
+            val to = it.toMs + shift
+            if (to > from) Gap(from, to) else null
+        }
+        val times = AvailabilityCodec.decode(s.inputs.availability) +
+                (personId to Availability(startMs = start, away = gaps))
+        return s.copy(
+            inputs = s.inputs.copy(
+                crewIds = s.inputs.crewIds + personId,
+                availability = AvailabilityCodec.encode(times)
+            )
+        )
+    }
+
+    fun leave(s: SharedSession, personId: String): SharedSession? {
+        if (personId !in s.inputs.crewIds) return null
+        val times = AvailabilityCodec.decode(s.inputs.availability) - personId
+        return s.copy(
+            inputs = s.inputs.copy(
+                crewIds = s.inputs.crewIds - personId,
+                availability = AvailabilityCodec.encode(times),
+                unknownIds = s.inputs.unknownIds.split(',').filter { it.isNotEmpty() && it != personId }.joinToString(",")
+            )
+        )
+    }
+
+    /**
+     * This phone's own timer split back out of a shared one it joined automatically: its
+     * clock carried on from [local] as if it had kept running since [joinedAtServer], and
+     * the shared timer's current pause state.
+     */
+    fun separate(local: SharedSession, joinedAtServer: Long, shared: SharedSession): SharedSession {
+        val carried = local.copy(status = SessionStatus.RUNNING, pausedAtServer = 0L,
+            pausedTotalMs = local.pausedTotalMs +
+                    if (local.paused) (joinedAtServer - local.pausedAtServer).coerceAtLeast(0L) else 0L)
+        return if (shared.paused) SessionClock.paused(carried, shared.pausedAtServer) else carried
+    }
+}

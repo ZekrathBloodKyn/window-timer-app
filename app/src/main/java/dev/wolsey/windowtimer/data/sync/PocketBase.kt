@@ -129,21 +129,47 @@ class PocketBase(val baseUrl: String, var token: String? = null) {
         if (e.status == 404) null else throw e
     }
 
+    /** Tells the server which records a realtime connection ([Realtime]) wants to hear about. */
+    fun subscribe(clientId: String, topics: List<String>) {
+        call("POST", "/api/realtime", JSONObject().put("clientId", clientId).put("subscriptions", JSONArray(topics)))
+    }
+
+    /**
+     * The phone's clock offset from the server, from [samples] round trips: the one that took
+     * least time is the most exact.
+     */
+    fun measureOffset(samples: Int = 3): Long {
+        val trips = (1..samples).map {
+            val sentAt = System.currentTimeMillis()
+            val now = serverTime()
+            Triple(sentAt, System.currentTimeMillis(), now)
+        }
+        return SyncRules.bestOffset(trips)
+    }
+
+    /** Creates a record and returns it as saved. */
+    fun create(collection: String, body: JSONObject): JSONObject =
+        call("POST", "/api/collections/$collection/records", body) as JSONObject
+
+    /** Changes some of a record's fields and returns it as saved. */
+    fun update(collection: String, id: String, body: JSONObject): JSONObject =
+        call("PATCH", "/api/collections/$collection/records/$id", body) as JSONObject
+
     /**
      * Creates or updates each record (by its id) in one transaction: all are saved or none.
      * A refusal throws [BatchException] naming the record.
      */
     fun upsert(collection: String, records: List<JSONObject>) {
-        val requests = JSONArray()
-        records.forEach {
-            requests.put(
-                JSONObject().put("method", "PUT")
-                    .put("url", "/api/collections/$collection/records")
-                    .put("body", it)
-            )
-        }
+        batch(records.map { upsertRequest(collection, it) })
+    }
+
+    /**
+     * Sends [requests] (from [upsertRequest] and [updateRequest]) in one transaction: all are
+     * saved or none. A refusal throws [BatchException] naming the request.
+     */
+    fun batch(requests: List<JSONObject>) {
         try {
-            call("POST", "/api/batch", JSONObject().put("requests", requests))
+            call("POST", "/api/batch", JSONObject().put("requests", JSONArray(requests)))
         } catch (e: ApiException) {
             // {"data": {"requests": {"<index>": {"response": {"status", "message", "data"}}}}}
             val failed = e.data.optJSONObject("requests") ?: throw e
@@ -157,6 +183,12 @@ class PocketBase(val baseUrl: String, var token: String? = null) {
             )
         }
     }
+
+    fun upsertRequest(collection: String, record: JSONObject): JSONObject =
+        JSONObject().put("method", "PUT").put("url", "/api/collections/$collection/records").put("body", record)
+
+    fun updateRequest(collection: String, id: String, body: JSONObject): JSONObject =
+        JSONObject().put("method", "PATCH").put("url", "/api/collections/$collection/records/$id").put("body", body)
 
     /**
      * Sends one request. The server limits how often each address may call it; when the

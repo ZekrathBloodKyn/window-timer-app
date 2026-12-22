@@ -65,6 +65,10 @@ object SyncRules {
         updated
     }
 
+    /** The offset from the quickest of several (sentAt, receivedAt, serverNow) round trips. */
+    fun bestOffset(trips: List<Triple<Long, Long, Long>>): Long =
+        trips.minBy { it.second - it.first }.let { clockOffset(it.first, it.second, it.third) }
+
     /** The phone's clock offset from one request: server time minus the local midpoint. */
     fun clockOffset(sentAt: Long, receivedAt: Long, serverNow: Long): Long =
         serverNow - (sentAt + receivedAt) / 2

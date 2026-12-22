@@ -27,7 +27,7 @@ the design.
   types, crews) are unique, ignoring case, among records that aren't deleted.
 - **Batches:** a run and its crew save together in one `/api/batch` request. If any record
   in a batch is refused, nothing in it is saved.
-- **The shared timer:** one running or paused session at a time (a second start gets 409
+- **The shared timer:** one running or paused session per job (a second start on the same job gets 409
   with the running session's id); every change sends the `version` it was based on (an old
   one gets 409 with the current version); only the starter or an admin can cancel; an ended
   session can't change.
@@ -192,7 +192,7 @@ two members and the superuser. Needs `curl`, `unzip` and `python3`; not Docker.
 The app's own sync is tested against the same throwaway server by `tests/app-sync.sh`. It
 starts PocketBase inside a running emulator (a test run's network is cut off, but the
 emulator's own loopback isn't), creates an admin and a member, installs the debug build and
-runs `SyncServerTest`. Build the APKs first:
+runs `SyncServerTest` and `SessionServerTest`. Build the APKs first:
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # from the repo root
