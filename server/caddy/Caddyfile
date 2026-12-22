@@ -1,0 +1,30 @@
+# Window Timer server. Every route (Tailscale, WireGuard, public) uses HTTPS, with
+# certificates from the DNS challenge. Settings come from server/.env.
+{
+	email {$ACME_EMAIL}
+}
+
+{$TIMER_HOSTS} {
+	tls {
+		# Change this line if you use a DNS host other than Cloudflare (see README).
+		dns cloudflare {env.DNS_API_TOKEN}
+	}
+
+	# The dashboard and superuser sign-in only from the LAN, the tailnet and WireGuard.
+	@superuserFromOutside {
+		path /_/ /_/* /api/collections/_superusers/*
+		not remote_ip private_ranges 100.64.0.0/10 {$WG_SUBNET}
+	}
+	respond @superuserFromOutside "Not available on this route" 403
+
+	request_body {
+		max_size 10MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:8090
+}

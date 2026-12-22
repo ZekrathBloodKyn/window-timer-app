@@ -1,0 +1,44 @@
+# Window Timer server: PocketBase behind Caddy. Settings are in .env (copy .env.example).
+name: window-timer
+
+services:
+  pocketbase:
+    build:
+      context: .
+      dockerfile: pocketbase/Dockerfile
+    restart: unless-stopped
+    # Only Caddy (on this host) can reach PocketBase.
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      PB_SUPERUSER_IPS: ${PB_SUPERUSER_IPS:-}
+      TZ: ${TZ:-UTC}
+    volumes:
+      - pb_data:/pb/pb_data
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    build: caddy
+    restart: unless-stopped
+    # Host networking so Caddy sees each phone's real address (for the dashboard block)
+    # and can listen on the tailnet and WireGuard addresses as well as the LAN.
+    network_mode: host
+    environment:
+      TIMER_HOSTS: ${TIMER_HOSTS:?set TIMER_HOSTS in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      DNS_API_TOKEN: ${DNS_API_TOKEN:?set DNS_API_TOKEN in .env}
+      WG_SUBNET: ${WG_SUBNET:-}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - pocketbase
+
+volumes:
+  pb_data:
+  caddy_data:
+  caddy_config:

@@ -50,22 +50,25 @@ Each step is built, tested and committed before the next starts.
 
 PocketBase in Docker.
 
-- **Pin an exact PocketBase version** in `docker-compose.yml` (the newest release when step 1
-  starts; read its changelog first). PocketBase isn't at 1.0 yet and has changed migrations,
-  hooks and rule syntax between versions. Upgrade on purpose: read the changelog, test on a
-  copy of the data, then bump.
-- **Caddy in front, HTTPS on every route.** PocketBase listens only inside Docker. Caddy
-  serves it on one hostname (for example `timer.<lab domain>`) with a certificate from the
-  DNS challenge, so the same name and certificate work on all three routes and port 80
-  needn't be open. Android blocks plain HTTP by default; keep it that way.
-- **Three ways in, all to the same hostname:**
-  - **Tailscale:** the server is on the tailnet. Tailscale DNS (split DNS) points the
-    hostname at its tailnet address.
-  - **WireGuard:** run by the lab (router or its own container; outside this plan). The
-    WireGuard DNS setting points the hostname at the server's WireGuard address.
-  - **Public HTTPS:** a public DNS record and port 443 forwarded to Caddy.
-- **The admin UI (`/_/`) is only reachable from the LAN, the tailnet (`100.64.0.0/10`) and
-  the WireGuard subnet.** Caddy blocks it on the public route.
+Done: see `server/README.md` for setup and `server/tests/run.sh` for the checks.
+
+- **Pinned: PocketBase 0.40.6** (checked by checksum in `server/pocketbase/Dockerfile`),
+  **Caddy 2.11.9**. PocketBase isn't at 1.0 yet and has changed migrations, hooks and rule
+  syntax between versions. Upgrade on purpose: read the changelog, run the server tests, take
+  a backup, then bump. 0.40.6 says later releases will come from a new host, not GitHub.
+- **Caddy in front, HTTPS on every route.** PocketBase listens only on `127.0.0.1`. Caddy has
+  a certificate from the DNS challenge, so port 80 needn't be open and the VPN names get
+  real certificates. Android blocks plain HTTP by default; keep it that way.
+- **Three ways in, one hostname per route, all on one certificate:**
+  - **Public HTTPS:** e.g. `timer.<domain>` → public IP, port 443 forwarded to Caddy.
+  - **Tailscale:** e.g. `timer-ts.<domain>` → the server's tailnet address.
+  - **WireGuard** (run by the lab; outside this plan): e.g. `timer-wg.<domain>` → the
+    server's WireGuard address.
+  Plain public DNS records, even for the VPN addresses, rather than split DNS: nothing to set
+  up in Tailscale or WireGuard, and the app takes a list of addresses anyway.
+- **The admin UI (`/_/`) and superuser sign-in are only reachable from the LAN, the tailnet
+  (`100.64.0.0/10`) and the WireGuard subnet.** Caddy blocks them on the public route, and
+  PocketBase's own `superuserIPs` setting (from `PB_SUPERUSER_IPS`) refuses them as well.
 - Public HTTPS can be switched off by closing the forwarded port. Nothing else changes.
 - Data on a named volume. The server can be rebuilt from the repo: collections and rules
   come from migration files in `server/pb_migrations/`, hooks from `server/pb_hooks/`.
@@ -99,7 +102,12 @@ PocketBase in Docker.
 | `deleted` | bool | Soft delete |
 
 A hook on create and update of every shared collection refuses (409) a write whose
-`editedAt` is older than the stored one, so the latest edit wins.
+`editedAt` is older than the stored one, so the latest edit wins. The answer's `data`
+carries the saved `editedAt`. It also refuses a write with no `editedAt`, or one more than
+5 minutes in the future (a phone with a wrong clock offset).
+
+The checks re-read the stored record inside a transaction before saving, so two phones can't
+both pass them against the same old copy.
 
 ### Collections
 
@@ -120,16 +128,18 @@ On the phone, a run's crew, a visit's people and a crew's members stay in their 
 (`run_crew`, `visit_people`, `crew_members`). The sync step turns them into the parent's JSON
 list and back.
 
-### Rules (written for the pinned version's syntax)
+### Rules
 
 - Every shared collection: list, view, create and update for any signed-in user. No API
   delete (deletes are the `deleted` flag).
-- `people`: paces can be changed only by the linked user or an admin. For example:
-  `@request.auth.role = "admin" || (user != "" && user = @request.auth.id) ||
-  (@request.body.interiorPace:isset = false && @request.body.exteriorPace:isset = false &&
-  @request.body.typePaces:isset = false)`.
-  - Changing `user` (linking a person to an account) is admin-only.
-- `window_types`: changes to paces only by an admin, written the same way.
+- Field-level permissions are checked in a hook (`server/pb_hooks/lib/edits.js`), not in
+  API rules: a phone sends whole records, and a rule can't tell a pace sent unchanged from
+  a pace changed. The hook compares against the stored record (JSON by value, so key order
+  doesn't matter).
+- `people`: paces (interior, exterior, per window type) change only by the linked user or
+  an admin. Linking a person to an account (`user`) is admin-only, one person per account.
+  Deleting a person who has an account is admin-only.
+- `window_types`: paces change only by an admin. Anyone can add a type with its paces.
 - Paces copied into a run's crew are a record of that run and can be edited by anyone who
   can edit the run.
 - `sessions`: see step 4.
@@ -236,7 +246,11 @@ parent, and changing a child marks the parent dirty.
 
 - Send dirty rows, parents before children: people, window types, jobs, job notes, visits,
   runs, crews.
-- A record and its child list go in one request. Up to about 50 records per batch request.
+- A record and its child list go in one request. Send up to 50 records per batch request
+  (`/api/batch`, upserts).
+- If one record in a batch is refused, the whole batch rolls back, and the refusal carries
+  only a message. Send that batch's records one at a time to find which, and get its
+  409 `data`.
 - On success, clear `dirty` only if the row hasn't changed since it was sent (compare
   `editedAt`).
 - On 409 (a newer edit is on the server), drop the local change; the pull brings the newer
@@ -269,9 +283,8 @@ Merging two people keeps the server's paces.
 ### Sign-in and storage
 
 - A sign-in section in Settings with email, password, sign out, and **server addresses**: one
-  or more (for example the public address and a VPN-only one). Sync tries the one that last
-  worked first, then the others in order. With one hostname on every route, one address is
-  enough.
+  or more (one per route the phone uses, such as `timer-ts.<domain>` and `timer.<domain>`).
+  Sync tries the one that last worked first, then the others in order.
 - HTTPS only: the app refuses an `http://` address.
 - Token refresh is handled in one place.
 - A 401 response pauses sync and shows "Sign in again" instead of retrying.
