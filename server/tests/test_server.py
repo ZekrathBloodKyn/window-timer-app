@@ -31,7 +31,7 @@ class Server:
         self.proc = None
         self.url = None
 
-    def start(self, superuser_ips=""):
+    def start(self, superuser_ips="", **env_extra):
         self.stop()
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
@@ -39,7 +39,7 @@ class Server:
         self.url = f"http://127.0.0.1:{port}"
         common = ["--dir", f"{self.dir}/pb_data", "--migrationsDir", f"{SERVER}/pb_migrations"]
         subprocess.run([PB, "superuser", "upsert", *SUPERUSER, *common], check=True, capture_output=True)
-        env = dict(os.environ, PB_SUPERUSER_IPS=superuser_ips)
+        env = dict(os.environ, PB_SUPERUSER_IPS=superuser_ips, **env_extra)
         self.log = open(f"{self.dir}/log", "a")
         self.proc = subprocess.Popen(
             [PB, "serve", "--http", f"127.0.0.1:{port}", *common, "--hooksDir", f"{SERVER}/pb_hooks",
@@ -369,6 +369,23 @@ def main():
     status, _ = call("POST", "/api/collections/users/auth-with-password",
                      {"identity": "alice@test.local", "password": PASSWORD})
     check("crew sign-in still works", status == 200, status)
+
+    def superuser_sign_in(*headers):
+        return call("POST", "/api/collections/_superusers/auth-with-password",
+                    {"identity": SUPERUSER[0], "password": SUPERUSER[1]},
+                    headers=dict(headers))[0]
+
+    check("the caller's address is the rightmost in X-Forwarded-For, as the proxy saw it",
+          superuser_sign_in(("X-Forwarded-For", "10.9.9.9")) == 200, "")
+    check("…so an address the caller adds to the left is ignored",
+          superuser_sign_in(("X-Forwarded-For", "10.9.9.9, 203.0.113.5")) in (401, 403), "")
+    check("CF-Connecting-IP isn't trusted by default",
+          superuser_sign_in(("CF-Connecting-IP", "10.9.9.9")) in (401, 403), "")
+    server.start(superuser_ips="10.9.9.9/32", PB_TRUSTED_PROXY_HEADERS="CF-Connecting-IP")
+    check("PB_TRUSTED_PROXY_HEADERS changes which header is trusted",
+          superuser_sign_in(("CF-Connecting-IP", "10.9.9.9")) == 200
+          and superuser_sign_in(("X-Forwarded-For", "10.9.9.9")) in (401, 403), "")
+
     server.start(superuser_ips="")
     status, _ = call("POST", "/api/collections/_superusers/auth-with-password",
                      {"identity": SUPERUSER[0], "password": SUPERUSER[1]})

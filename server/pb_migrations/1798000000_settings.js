@@ -1,5 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
-// Server settings. Superuser IPs are set from PB_SUPERUSER_IPS at start-up (pb_hooks/settings.pb.js).
+// Server settings. Superuser IPs and the trusted proxy headers are set from .env at start-up
+// (pb_hooks/settings.pb.js).
 migrate((app) => {
   const s = app.settings()
   s.meta.appName = "Window Timer"
@@ -22,8 +23,8 @@ migrate((app) => {
     { label: "/api/", audience: "", duration: 10, maxRequests: 300 },
   ]
 
-  // PocketBase is reachable only through Caddy, which sets X-Forwarded-For; the rightmost
-  // address is the one Caddy saw.
+  // PocketBase is reachable only through a proxy, which sets X-Forwarded-For; the rightmost
+  // address is the one the proxy saw. pb_hooks/settings.pb.js applies .env's choice at start.
   s.trustedProxy.headers = ["X-Forwarded-For"]
   s.trustedProxy.useLeftmostIP = false
 

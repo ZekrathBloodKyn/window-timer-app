@@ -53,25 +53,37 @@ PocketBase in Docker.
 Done: see `server/README.md` for setup and `server/tests/run.sh` for the checks.
 
 - **Pinned: PocketBase 0.40.6** (checked by checksum in `server/pocketbase/Dockerfile`),
-  **Caddy 2.11.9**. PocketBase isn't at 1.0 yet and has changed migrations, hooks and rule
+  **Caddy 2.11.9**, **cloudflared 2026.12.2**. PocketBase isn't at 1.0 yet and has changed migrations, hooks and rule
   syntax between versions. Upgrade on purpose: read the changelog, run the server tests, take
   a backup, then bump. 0.40.6 says later releases will come from a new host, not GitHub.
-- **DNS: Cloudflare** is the registrar and holds the records, so Caddy's DNS challenge uses
-  the Cloudflare module as set up.
-- **Caddy in front, HTTPS on every route.** PocketBase listens only on `127.0.0.1`. Caddy has
-  a certificate from the DNS challenge, so port 80 needn't be open and the VPN names get
-  real certificates. Android blocks plain HTTP by default; keep it that way.
+- **DNS: Cloudflare** is the registrar and holds the records, so the tunnel and the DNS
+  challenge (Caddy's module, or Nginx Proxy Manager's) use it as set up.
+- **Any front end, HTTPS on every route (changed 2026-12-22).** PocketBase is reachable only
+  through a reverse proxy, never directly. Three are supported and written up in
+  `server/README.md`: a Cloudflare Tunnel (`tunnel` profile, nothing opened on the router),
+  a proxy already running such as Nginx Proxy Manager (joined over a Docker network), and
+  Caddy (`caddy` profile, certificates from the DNS challenge). They can run side by side.
+  The home setup is the tunnel for phones away from home and Nginx Proxy Manager at home;
+  Caddy stays for a setup with no proxy. Android blocks plain HTTP by default; keep it that way.
+- **The caller's address is the rightmost `X-Forwarded-For` entry**, which every supported
+  front end sets and a caller can't forge (Cloudflare and Nginx append the address they saw).
+  It can be changed in `.env` (`PB_TRUSTED_PROXY_HEADERS`) for a front end that doesn't.
+  Checked on a phone with a 2020 security patch (Android 9): Cloudflare's certificate chain
+  reaches ISRG Root X1, which it trusts.
 - **Three ways in, one hostname per route, all on one certificate:**
-  - **Public HTTPS:** e.g. `timer.<domain>` → public IP, port 443 forwarded to Caddy.
+  - **Public:** e.g. `timer.<domain>` → a Cloudflare Tunnel, or the public IP with port 443
+    forwarded to the proxy.
   - **Tailscale:** e.g. `timer-ts.<domain>` → the server's tailnet address.
   - **WireGuard** (run by the lab; outside this plan): e.g. `timer-wg.<domain>` → the
     server's WireGuard address.
   Plain public DNS records, even for the VPN addresses, rather than split DNS: nothing to set
   up in Tailscale or WireGuard, and the app takes a list of addresses anyway.
 - **The admin UI (`/_/`) and superuser sign-in are only reachable from the LAN, the tailnet
-  (`100.64.0.0/10`) and the WireGuard subnet.** Caddy blocks them on the public route, and
+  (`100.64.0.0/10`) and the WireGuard subnet.** Each front end blocks them on public
+  hostnames (a Cloudflare WAF rule, a proxy access list, or Caddy's config), and
   PocketBase's own `superuserIPs` setting (from `PB_SUPERUSER_IPS`) refuses them as well.
-- Public HTTPS can be switched off by closing the forwarded port. Nothing else changes.
+- The public route can be switched off by removing its tunnel hostname or port forward.
+  Nothing else changes.
 - Data on a named volume. The server can be rebuilt from the repo: collections and rules
   come from migration files in `server/pb_migrations/`, hooks from `server/pb_hooks/`.
 - **Accounts:** public sign-up is off. An admin creates accounts.

@@ -1,0 +1,17 @@
+# Joins PocketBase to the Docker network of a reverse proxy that runs in its own container
+# (Nginx Proxy Manager, Traefik, ...), so the proxy reaches it as http://pocketbase:8090.
+# Switch it on in .env:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.proxy-network.yml
+#   PROXY_NETWORK=<the proxy's network, from `docker network ls`>
+services:
+  pocketbase:
+    networks:
+      default:
+      proxy:
+        aliases: [window-timer-pocketbase]
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-proxy}

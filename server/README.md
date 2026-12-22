@@ -1,14 +1,16 @@
 # Window Timer server
 
-The server crew phones sync through: [PocketBase](https://pocketbase.io) 0.40.6 behind
-[Caddy](https://caddyserver.com) 2.11.9, in Docker on the homelab. See `../SYNC_PLAN.md` for
-the design.
+The server crew phones sync through: [PocketBase](https://pocketbase.io) 0.40.6 in Docker,
+behind a front end that gives it HTTPS. Any reverse proxy that sets `X-Forwarded-For` works;
+three are written up here: a Cloudflare Tunnel, Nginx Proxy Manager, and
+[Caddy](https://caddyserver.com) 2.11.9 (included). See `../SYNC_PLAN.md` for the design.
 
 | Path | What it is |
 |---|---|
-| `docker-compose.yml` | The two services. Settings come from `.env` |
+| `docker-compose.yml` | PocketBase, plus the optional `tunnel` and `caddy` front ends. Settings come from `.env` |
+| `docker-compose.proxy-network.yml` | Joins PocketBase to the network of a proxy in its own container (Nginx Proxy Manager, Traefik) |
 | `pocketbase/Dockerfile` | PocketBase, pinned by version and checksum |
-| `caddy/Dockerfile`, `caddy/Caddyfile` | HTTPS for every route, and the dashboard limited to the LAN and VPNs |
+| `caddy/Dockerfile`, `caddy/Caddyfile` | The Caddy front end: HTTPS for every route, and the dashboard limited to the LAN and VPNs |
 | `pb_migrations/` | Settings, accounts and every collection with its rules. The server is rebuilt from these |
 | `pb_hooks/` | `/api/time`, the latest-edit check, pace and link permissions, the shared timer's rules |
 | `scripts/copy-backups.sh` | Copies the nightly backups to another disk |
@@ -35,62 +37,125 @@ the design.
 
 ## Setting up
 
-You need Docker with Compose on the server, and a domain whose DNS is at a host Caddy has a
-module for (see [caddy-dns](https://github.com/caddy-dns)). The setup assumes Cloudflare.
+You need Docker with Compose on the server, and a domain. Then choose how phones reach it.
 
-### 1. Choose hostnames, one per route
+### 1. Choose front ends
 
-Phones can reach the server three ways. Use whichever you need; each gets its own hostname,
-all on one certificate:
+Each front end gives PocketBase HTTPS on one or more hostnames. Use one, or several
+together; in the app, each phone lists every hostname it may use and tries the one that
+worked last first.
 
-| Route | Hostname (example) | Public DNS record points at |
-|---|---|---|
-| Public HTTPS | `timer.example.com` | Your public IP |
-| Tailscale | `timer-ts.example.com` | The server's Tailscale address (`tailscale ip -4`) |
-| WireGuard | `timer-wg.example.com` | The server's WireGuard address |
+| Front end | Good for | Open ports | Dashboard kept off the internet by |
+|---|---|---|---|
+| **Cloudflare Tunnel** (`tunnel` profile) | Phones away from home, with nothing opened on the router | None | A Cloudflare WAF rule (below) |
+| **Nginx Proxy Manager**, or another proxy you already run | Home: the LAN, Tailscale, WireGuard | Whatever the proxy already uses | An access list on the proxy |
+| **Caddy** (`caddy` profile) | A server with no proxy yet; one tool for every route | 443, only for the public route | `caddy/Caddyfile` (built in) |
 
-The Tailscale and WireGuard records hold private addresses; that's fine, since only phones on
-that VPN can reach them. Certificates come from the DNS challenge, so the server needn't be
-reachable from the internet for HTTPS to work.
+A common home setup: the tunnel for phones away from home, and Nginx Proxy Manager at home.
 
-Some routers and DNS filters (Pi-hole, OpenWrt's "rebind protection") drop answers that point
-at private addresses. If a VPN hostname doesn't resolve at home, allow your domain in that
-setting.
+Whatever you choose, the rules are the same:
 
-In the app, enter every hostname a phone may use; it tries the one that worked last first.
+- **Never let phones reach port 8090 directly.** PocketBase takes the caller's address from
+  `X-Forwarded-For`, which only a proxy should set.
+- **Keep the dashboard off the internet.** Block `/_/` and `/api/collections/_superusers/`
+  on every public hostname. PocketBase also refuses superuser sign-in from outside
+  `PB_SUPERUSER_IPS`, as a second check.
+- **Check the address PocketBase sees** once it's running: sign in from a phone, then open
+  the dashboard's **Logs**. Each front end's requests should show the phone's own address
+  (its public address over mobile data, its LAN or tailnet address at home), never a Docker
+  address (172.16-31.x.x) or 127.0.0.1. If they don't, see `PB_TRUSTED_PROXY_HEADERS` in
+  `.env.example` before going further.
 
-### 2. Set up each route
-
-**Tailscale:** install Tailscale on the server and sign it into your tailnet. Each crew phone
-installs Tailscale and joins the same tailnet. If you use Tailscale ACLs, allow port 443 to
-the server.
-
-**WireGuard:** run by your lab (router or its own container). Give the server an address on
-the WireGuard network, make sure each phone's tunnel routes to it (its `AllowedIPs` covers the
-server's address), and set `WG_SUBNET` in `.env` so those phones can reach the dashboard.
-
-**Public HTTPS:** forward TCP port 443 on your router to the server. Only port 443 is needed.
-To switch the public route off later, remove the port forward and the DNS record.
-
-### 3. Configure
+### 2. Configure
 
 ```sh
 cp .env.example .env
 ```
 
-Fill in `.env`: the hostnames, your email for Let's Encrypt, a DNS API token (Cloudflare: a
-token with Zone → DNS → Edit for your domain), your WireGuard subnet, and where the superuser
-may sign in from.
+Set `COMPOSE_PROFILES` to the front ends Compose should run (`tunnel`, `caddy`, both, or
+empty), then fill in their sections, and `PB_SUPERUSER_IPS`.
 
-Using a DNS host other than Cloudflare: change `DNS_MODULE` in `caddy/Dockerfile` and the
-`dns` line in `caddy/Caddyfile` to that host's module and its settings.
+### 3. Set up each front end
+
+#### Cloudflare Tunnel
+
+1. In Cloudflare's dashboard: **Zero Trust → Networks → Tunnels → Create a tunnel**
+   (cloudflared). Copy its token into `TUNNEL_TOKEN`, and add `tunnel` to `COMPOSE_PROFILES`.
+2. Add a public hostname to the tunnel, such as `timer.example.com`, with service
+   `http://pocketbase:8090`.
+3. Block the dashboard on that hostname: **Security → WAF → Custom rules → Create rule**,
+   action **Block**, expression:
+
+   ```
+   (http.host eq "timer.example.com" and (starts_with(http.request.uri.path, "/_/") or starts_with(http.request.uri.path, "/api/collections/_superusers/")))
+   ```
+
+Already run `cloudflared` for other sites? Add the hostname to that tunnel instead, pointing
+at an address it can reach PocketBase on (the proxy network below, or `PB_LISTEN`), and leave
+`tunnel` out of `COMPOSE_PROFILES`.
+
+Cloudflare closes a connection that's quiet for a while, and the live timer's connection is
+quiet between changes. The app reconnects by itself, so at worst a change shows a few
+seconds late.
+
+#### Nginx Proxy Manager (or another proxy you run)
+
+1. Let the proxy reach PocketBase. If it runs in Docker (the usual way), uncomment
+   `COMPOSE_FILE` and `PROXY_NETWORK` in `.env`, with the proxy's network from
+   `docker network ls`; it then reaches PocketBase as `http://window-timer-pocketbase:8090`.
+   A proxy installed on the host itself uses `PB_LISTEN` (`127.0.0.1:8090`) instead.
+2. Add a proxy host: your hostname (such as `timer-ts.example.com`), scheme `http`, forward
+   to `window-timer-pocketbase` port `8090`. On the **SSL** tab request a Let's Encrypt
+   certificate (with the DNS challenge, the server needn't be reachable from the internet),
+   and turn on **Force SSL** and **HSTS**.
+3. Keep the dashboard to your own networks. Make an access list (**Access Lists → Add**)
+   that allows your LAN, `100.64.0.0/10` (Tailscale) and your WireGuard subnet, and denies
+   everything else. Then either apply it to the whole proxy host if the hostname is only for
+   home and VPN use, or add **Custom locations** `/_/` and `/api/collections/_superusers/`
+   with that access list.
+
+Nginx doesn't hold back the live timer's updates: PocketBase marks that connection
+`X-Accel-Buffering: no`. Leave **Cache Assets** off for this host.
+
+Other proxies (Traefik, plain Nginx, HAProxy) work the same way: HTTPS in front,
+`X-Forwarded-For` set (most do it by default), and the two dashboard paths limited.
+
+#### Caddy
+
+Add `caddy` to `COMPOSE_PROFILES`, then set `TIMER_HOSTS`, `ACME_EMAIL`, `DNS_API_TOKEN` and
+`WG_SUBNET`, and keep `PB_LISTEN` at `127.0.0.1:8090`, where Caddy looks for PocketBase.
+Caddy listens on ports 80 and 443 of the host, so it can't share them with another proxy. Caddy gets certificates through the DNS challenge, and its config already blocks
+the dashboard from outside your networks. It assumes Cloudflare DNS; for another DNS host,
+change `DNS_MODULE` in `caddy/Dockerfile` and the `dns` line in `caddy/Caddyfile` (see
+[caddy-dns](https://github.com/caddy-dns)).
+
+Caddy serves every hostname in `TIMER_HOSTS`, one per route:
+
+| Route | Hostname (example) | Public DNS record points at |
+|---|---|---|
+| Public HTTPS | `timer.example.com` | Your public IP (forward TCP 443 on the router) |
+| Tailscale | `timer-ts.example.com` | The server's Tailscale address (`tailscale ip -4`) |
+| WireGuard | `timer-wg.example.com` | The server's WireGuard address |
+
+### Tailscale and WireGuard hostnames
+
+For any front end: a hostname used over a VPN has a public DNS record pointing at the
+server's private VPN address. That's fine, since only phones on that VPN can reach it.
+
+- **Tailscale:** install Tailscale on the server and each crew phone, in one tailnet. If you
+  use Tailscale ACLs, allow port 443 to the server.
+- **WireGuard:** give the server an address on the WireGuard network, and make sure each
+  phone's tunnel routes to it (its `AllowedIPs` covers that address).
+
+Some routers and DNS filters (Pi-hole, OpenWrt's "rebind protection") drop answers that point
+at private addresses. If a VPN hostname doesn't resolve at home, allow your domain there.
 
 ### 4. Start
 
 ```sh
 docker compose up -d --build
-docker compose logs -f caddy      # watch for "certificate obtained successfully"
-curl https://timer-ts.example.com/api/health
+docker compose ps                         # pocketbase healthy, and each front end running
+curl https://timer.example.com/api/health
 ```
 
 ## Accounts
@@ -104,9 +169,9 @@ There are two kinds of account:
   docker compose exec pocketbase /pb/pocketbase superuser upsert you@example.com 'a-long-password' --dir /pb/pb_data
   ```
 
-  The dashboard is at `https://<hostname>/_/`, from the LAN, Tailscale or WireGuard only.
-  Caddy refuses it on the public route, and PocketBase also refuses superuser sign-in from
-  outside `PB_SUPERUSER_IPS`.
+  The dashboard is at `https://<hostname>/_/`, from the LAN, Tailscale or WireGuard only:
+  each front end blocks it on public hostnames (see "Choose front ends"), and PocketBase
+  also refuses superuser sign-in from outside `PB_SUPERUSER_IPS`.
 
 - **Crew accounts** are users with a role: `admin` or `member`. In the dashboard, open
   **users → New record**, enter the email and a password, and pick the role.
@@ -178,7 +243,8 @@ upgrade on purpose:
 3. Run `tests/run.sh`. Fix anything that fails.
 4. Make a backup, then `docker compose up -d --build pocketbase`.
 
-Caddy upgrades the same way: change `CADDY_VERSION` in `caddy/Dockerfile` and rebuild.
+Caddy upgrades the same way: change `CADDY_VERSION` in `caddy/Dockerfile` and rebuild. The
+tunnel: change the `cloudflared` image tag in `docker-compose.yml`.
 
 ## Tests
 
@@ -202,19 +268,20 @@ server/tests/app-sync.sh
 
 It refuses to run on a real phone, as it replaces the installed app.
 
-The tests don't cover Caddy. Its config was checked with `caddy validate`; to check the
-dashboard block for real, open `https://timer.example.com/_/` over mobile data (refused) and
-`https://timer-ts.example.com/_/` over Tailscale (opens).
+The tests don't cover the front ends. To check one for real, open `https://<hostname>/_/`
+over mobile data on each public hostname (refused) and over Tailscale or the LAN on a home
+hostname (opens), and check the addresses in **Logs** (see "Choose front ends").
 
 ## Security notes
 
-- PocketBase listens only on `127.0.0.1:8090`; everything else reaches it through Caddy. It
-  trusts Caddy's `X-Forwarded-For` for the caller's address (rate limits, superuser IPs), so
-  don't expose port 8090 any other way.
+- PocketBase is published only on `PB_LISTEN` (`127.0.0.1:8090`) and, with the proxy
+  network, to the proxy's containers; phones reach it only through a front end. It takes the
+  caller's address (rate limits, superuser IPs) from the rightmost `X-Forwarded-For` entry,
+  the one the front end saw, which a caller can't forge. Don't expose port 8090 any other way.
 - Rate limits, per address (`pb_migrations/1798000004_rate_limits.js`): 10 sign-ins a minute
   for everyone. Guests, who can't read or write any records, get 300 calls per 10 seconds.
   Signed-in crew get 1200, with up to 600 records created, so a phone's first sync fits;
   each record inside a batch counts on its own. The app waits and retries when it hits a
   limit, and refreshes its token only when it's within 3 days of expiring, so syncing
   doesn't use up the sign-in limit.
-- `.env` holds the DNS token; it's in `.gitignore` and never committed.
+- `.env` holds the DNS and tunnel tokens; it's in `.gitignore` and never committed.

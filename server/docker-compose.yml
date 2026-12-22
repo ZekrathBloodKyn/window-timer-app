@@ -1,4 +1,12 @@
-# Window Timer server: PocketBase behind Caddy. Settings are in .env (copy .env.example).
+# Window Timer server: PocketBase, behind a front end that gives it HTTPS. Settings are in
+# .env (copy .env.example). PocketBase runs on its own; switch on the front ends you use with
+# COMPOSE_PROFILES in .env:
+#
+#   tunnel   a Cloudflare Tunnel, straight to PocketBase (no open ports)
+#   caddy    Caddy on this host, with certificates from the DNS challenge
+#
+# A reverse proxy you already run (Nginx Proxy Manager, Traefik, ...) needs no profile: point
+# it at PocketBase (see README, "Front ends").
 name: window-timer
 
 services:
@@ -7,11 +15,14 @@ services:
       context: .
       dockerfile: pocketbase/Dockerfile
     restart: unless-stopped
-    # Only Caddy (on this host) can reach PocketBase.
+    # Published on this host only, for a front end running here. Never publish it where
+    # phones can reach it directly: it trusts X-Forwarded-For for the caller's address.
     ports:
-      - "127.0.0.1:8090:8090"
+      - "${PB_LISTEN:-127.0.0.1:8090}:8090"
     environment:
       PB_SUPERUSER_IPS: ${PB_SUPERUSER_IPS:-}
+      PB_TRUSTED_PROXY_HEADERS: ${PB_TRUSTED_PROXY_HEADERS:-X-Forwarded-For}
+      PB_TRUSTED_PROXY_LEFTMOST: ${PB_TRUSTED_PROXY_LEFTMOST:-false}
       TZ: ${TZ:-UTC}
     volumes:
       - pb_data:/pb/pb_data
@@ -21,16 +32,28 @@ services:
       timeout: 5s
       retries: 3
 
+  tunnel:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    # The tunnel's routes are set in Cloudflare's dashboard; point them at http://pocketbase:8090.
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - pocketbase
+
   caddy:
+    profiles: ["caddy"]
     build: caddy
     restart: unless-stopped
     # Host networking so Caddy sees each phone's real address (for the dashboard block)
     # and can listen on the tailnet and WireGuard addresses as well as the LAN.
     network_mode: host
     environment:
-      TIMER_HOSTS: ${TIMER_HOSTS:?set TIMER_HOSTS in .env}
-      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
-      DNS_API_TOKEN: ${DNS_API_TOKEN:?set DNS_API_TOKEN in .env}
+      TIMER_HOSTS: ${TIMER_HOSTS:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      DNS_API_TOKEN: ${DNS_API_TOKEN:-}
       WG_SUBNET: ${WG_SUBNET:-}
     volumes:
       - caddy_data:/data
