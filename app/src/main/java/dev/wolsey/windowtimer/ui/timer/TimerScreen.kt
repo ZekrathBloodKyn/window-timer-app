@@ -129,6 +129,8 @@ fun TimerScreen(
             visit = state.data.openVisit,
             timeFormat = visitTimeFormat,
             canArrive = run.jobName.isNotBlank(),
+            sweeping = state.data.openVisit?.sweeping ?: inputs.sweepingArrival,
+            onSweepingChange = viewModel::setSweeping,
             onArrive = viewModel::markArrival,
             onDepart = viewModel::markDeparture
         )

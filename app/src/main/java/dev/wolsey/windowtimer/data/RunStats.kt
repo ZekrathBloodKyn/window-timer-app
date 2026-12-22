@@ -84,6 +84,8 @@ fun summarize(
         .groupBy { it.visitId!! }
         .forEach { (visitId, visitRuns) ->
             val visit = visitsById[visitId] ?: return@forEach
+            // Time spent sweeping isn't window time.
+            if (visit.sweeping) return@forEach
             val left = visit.departedAt ?: return@forEach
             val onSite = left - visit.arrivedAt
             if (onSite > 0) {

@@ -103,38 +103,51 @@ internal fun AddressField(address: String, onAddressChange: (String) -> Unit, en
     )
 }
 
-/** Arrival and departure for the job name that's entered; [visit] is its open visit. */
+/**
+ * Arrival and departure for the job name that's entered; [visit] is its open visit. The
+ * Sweeping chip marks the arrival, or once arrived the open visit, as a sweeping visit.
+ */
 @Composable
 internal fun VisitRow(
     visit: Visit?,
     timeFormat: SimpleDateFormat,
     canArrive: Boolean,
+    sweeping: Boolean,
+    onSweepingChange: (Boolean) -> Unit,
     onArrive: () -> Unit,
     onDepart: (Visit) -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        if (visit == null) {
-            OutlinedButton(
-                onClick = onArrive,
-                enabled = canArrive,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Mark arrival")
-            }
-        } else {
-            Text(
-                text = "Arrived ${timeFormat.format(Date(visit.arrivedAt))}",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedButton(onClick = { onDepart(visit) }) {
-                Text("Mark departure")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (visit == null) {
+                OutlinedButton(
+                    onClick = onArrive,
+                    enabled = canArrive,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Mark arrival")
+                }
+            } else {
+                Text(
+                    text = "Arrived ${timeFormat.format(Date(visit.arrivedAt))}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = { onDepart(visit) }) {
+                    Text("Mark departure")
+                }
             }
         }
+        FilterChip(
+            selected = sweeping,
+            onClick = { onSweepingChange(!sweeping) },
+            enabled = visit != null || canArrive,
+            label = { Text("Sweeping visit") }
+        )
     }
 }
 

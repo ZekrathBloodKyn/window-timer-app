@@ -215,6 +215,30 @@ class DatabaseUpgradeTest {
         helper.runMigrationsAndValidate(name, 7, true, *MIGRATIONS).close()
     }
 
+    @Test
+    fun visitsFromVersionTwelveAreNotSweeping() {
+        val name = dbName("twelve-visit")
+        helper.createDatabase(name, 12).apply {
+            execSQL("INSERT INTO visits (jobName, arrivedAt, departedAt) VALUES ('Smith House', 1000, 5000)")
+            close()
+        }
+        helper.runMigrationsAndValidate(name, 13, true, *MIGRATIONS).close()
+
+        val db = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*MIGRATIONS)
+            .build()
+        try {
+            runBlocking {
+                val visit = db.visitDao().observeAll().first().single().toVisit()
+                assertEquals("Smith House", visit.jobName)
+                assertEquals(5000L, visit.departedAt)
+                assertEquals(false, visit.sweeping)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
     private companion object {
         /** The upgrade steps written by hand; Room supplies the automatic ones. */
         val MIGRATIONS = arrayOf(AppDatabase.MIGRATION_6_7, MIGRATION_11_12)

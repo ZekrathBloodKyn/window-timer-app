@@ -56,6 +56,9 @@ interface VisitDao {
     @Update
     suspend fun update(visit: VisitRow)
 
+    @Query("UPDATE visits SET sweeping = :sweeping WHERE id = :id")
+    suspend fun setSweeping(id: Long, sweeping: Boolean)
+
     /** Deletes a visit; its people rows go with it. */
     @Query("DELETE FROM visits WHERE id = :id")
     suspend fun deleteById(id: Long)

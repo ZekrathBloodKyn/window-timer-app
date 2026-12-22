@@ -148,6 +148,12 @@ It also checks the admin UI is refused on the public route.
 
 ## Step 2: shareable data (Room version 13)
 
+> **Master moved on (2026-12-22):** master is now at database version 13, which adds
+> `visits.sweeping` (a sweeping visit, left out of the on-site pace). Before `sync` is
+> merged, its versions 13 and 14 become 14 and 15: rename the schema files and migrations,
+> carry the `sweeping` column through the visits rebuild, add `sweeping` to the server's
+> `visits` collection and to the visit's sync JSON, and add a 13 to 14 upgrade test.
+
 The database is at version 12. A run's crew, who was at a visit and a saved crew's members
 are already in their own tables, linked by real columns. What's left to change:
 

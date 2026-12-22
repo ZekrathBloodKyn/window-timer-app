@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -9,7 +10,8 @@ import androidx.room.Relation
 
 /**
  * Time spent at a job: when you arrived and, once marked, when you left, and who was there.
- * Stored as a [VisitRow] and one [VisitPersonRow] per person; visits saved before people
+ * A sweeping visit is time spent sweeping rather than on windows, so it's left out of the
+ * on-site pace. Stored as a [VisitRow] and one [VisitPersonRow] per person; visits saved before people
  * were recorded have none.
  */
 data class Visit(
@@ -17,6 +19,7 @@ data class Visit(
     val arrivedAt: Long,           // epoch millis
     val departedAt: Long? = null,  // null until departure is marked
     val people: List<VisitPerson> = emptyList(),
+    val sweeping: Boolean = false,
     val id: Long = 0
 ) {
     /** The people who were there and are still in the app. */
@@ -28,7 +31,7 @@ data class Visit(
      */
     fun personIdsOr(ownerId: Long): List<Long> = if (people.isEmpty()) listOf(ownerId) else personIds
 
-    fun toRow() = VisitRow(jobName, arrivedAt, departedAt, id)
+    fun toRow() = VisitRow(jobName, arrivedAt, departedAt, sweeping, id)
 
     companion object {
         /** The people with these ids, each once; their names are filled in when saved. */
@@ -48,6 +51,7 @@ data class VisitRow(
     val jobName: String,
     val arrivedAt: Long,
     val departedAt: Long?,
+    @ColumnInfo(defaultValue = "0") val sweeping: Boolean = false,
     @PrimaryKey(autoGenerate = true) val id: Long = 0
 )
 
@@ -76,6 +80,7 @@ data class VisitWithPeople(
     fun toVisit() = Visit(
         visit.jobName, visit.arrivedAt, visit.departedAt,
         people.sortedBy { it.position }.map { VisitPerson(it.personId, it.name) },
+        visit.sweeping,
         visit.id
     )
 }

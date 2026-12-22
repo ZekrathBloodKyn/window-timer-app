@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -63,6 +64,7 @@ fun EditVisitDialog(
     var arrivedAt by remember { mutableLongStateOf(visit.arrivedAt) }
     var departedAt by remember { mutableStateOf(visit.departedAt) }
     var peopleIds by remember { mutableStateOf(visit.personIds) }
+    var sweeping by remember { mutableStateOf(visit.sweeping) }
     var pickingTime by remember { mutableStateOf<PickTarget?>(null) }
     var pickingDate by remember { mutableStateOf<PickTarget?>(null) }
 
@@ -110,6 +112,8 @@ fun EditVisitDialog(
                     onClear = if (departedAt != null) ({ departedAt = null }) else null
                 )
 
+                SweepingSwitch(sweeping) { sweeping = it }
+
                 if (departureBeforeArrival) {
                     Text(
                         "Departure is before arrival",
@@ -128,6 +132,7 @@ fun EditVisitDialog(
                             jobName = name.trim(),
                             arrivedAt = arrivedAt,
                             departedAt = departedAt,
+                            sweeping = sweeping,
                             // Untouched people are saved exactly as they were.
                             people = if (peopleIds == visit.personIds) visit.people
                             else Visit.peopleOf(peopleIds)
@@ -172,6 +177,25 @@ fun EditVisitDialog(
             },
             onDismiss = { pickingTime = null }
         )
+    }
+}
+
+/** The switch that marks a visit as a sweeping visit, left out of the on-site pace. */
+@Composable
+internal fun SweepingSwitch(sweeping: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Sweeping visit")
+            Text(
+                "Left out of the on-site pace",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = sweeping, onCheckedChange = onChange)
     }
 }
 
