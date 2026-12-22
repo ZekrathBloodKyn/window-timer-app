@@ -18,38 +18,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import dev.wolsey.windowtimer.data.db.Job
-import dev.wolsey.windowtimer.data.store.JobStore
-import kotlinx.coroutines.launch
 
+/**
+ * The job name, with the saved [jobs] that match it offered in a dropdown. Picking one
+ * calls [onPick]; each has a button to delete it.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JobNameField(
     name: String,
     onNameChange: (String) -> Unit,
+    jobs: List<Job>,
     onPick: (Job) -> Unit,
+    onDeleteJob: (Job) -> Unit,
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     var expanded by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-
-    // A live view of the saved jobs; it updates by itself whenever they change.
-    val jobs by remember { JobStore.jobs(context) }.collectAsState(initial = emptyList())
 
     val matches = if (name.isBlank()) jobs
     else jobs.filter { it.name.contains(name.trim(), ignoreCase = true) }
@@ -112,9 +108,7 @@ fun JobNameField(
                             focusManager.clearFocus()
                         },
                         trailingIcon = {
-                            IconButton(onClick = {
-                                scope.launch { JobStore.delete(context, job) }
-                            }) {
+                            IconButton(onClick = { onDeleteJob(job) }) {
                                 Icon(Icons.Default.Delete, contentDescription = "Delete ${job.name}")
                             }
                         }

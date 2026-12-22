@@ -53,6 +53,8 @@ fun TimerScreen(
 ) {
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val crews by viewModel.crews.collectAsStateWithLifecycle()
     // What's typed is read straight from the ViewModel, so text fields never lag behind.
     val inputs = viewModel.inputs
     val run = inputs.run
@@ -109,13 +111,17 @@ fun TimerScreen(
         JobNameField(
             name = run.jobName,
             onNameChange = viewModel::setJobName,
+            jobs = state.data.jobs,
             onPick = viewModel::pickJob,
+            onDeleteJob = viewModel::deleteJob,
             enabled = !running,
             modifier = Modifier.fillMaxWidth()
         )
 
         // Notes and reminders for a job that's already saved.
-        state.existingJob?.let { JobNotesSection(jobId = it.id, modifier = Modifier.fillMaxWidth()) }
+        if (state.existingJob != null) {
+            JobNotesSection(notes, viewModel::addNote, viewModel::deleteNote, Modifier.fillMaxWidth())
+        }
 
         AddressField(run.address, viewModel::setAddress, enabled = !running)
 
@@ -148,6 +154,8 @@ fun TimerScreen(
             )
             SavedCrewChips(
                 people = state.data.people,
+                crews = crews,
+                crewEditor = viewModel.crewEditor,
                 selectedIds = run.crewIds,
                 onChange = { viewModel.setCrew(it, fromCrewChips = false) },
                 enabled = !running

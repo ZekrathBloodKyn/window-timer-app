@@ -1,8 +1,10 @@
 package dev.wolsey.windowtimer.ui.history
 
 import dev.wolsey.windowtimer.data.RunSummary
+import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.Run
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.Visit
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.summarize
@@ -124,4 +126,18 @@ fun historyUiState(
         filtersOpen = filtersOpen,
         summaryOpen = summaryOpen
     )
+}
+
+/**
+ * What the add and edit dialogs pick from: window types, people, saved jobs and crews, and
+ * the crew from the last run, which a new run or visit starts with.
+ */
+data class DialogChoices(
+    val types: List<WindowType> = emptyList(),
+    val people: List<Person> = emptyList(),
+    val jobs: List<Job> = emptyList(),
+    val crews: List<SavedCrew> = emptyList(),
+    val lastCrewIds: List<Long> = emptyList()
+) {
+    val standard: WindowType? get() = types.firstOrNull { it.isStandard }
 }

@@ -22,35 +22,31 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.JobNote
-import dev.wolsey.windowtimer.data.store.JobNoteStore
-import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * A job's notes and its reminders that are still waiting, with buttons to add more.
- * Reminders that were marked done are left out. Changes are saved straight away.
+ * A job's [notes] and its reminders that are still waiting, with buttons to add more.
+ * Reminders that were marked done are left out.
  */
 @Composable
-fun JobNotesSection(jobId: Long, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val notes by remember(jobId) { JobNoteStore.forJob(context, jobId) }
-        .collectAsState(initial = emptyList())
+fun JobNotesSection(
+    notes: List<JobNote>,
+    onAdd: (text: String, isReminder: Boolean) -> Unit,
+    onDelete: (JobNote) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val shown = notes.filter { !it.isReminder || !it.done }
     var adding by remember { mutableStateOf<Boolean?>(null) }   // true = reminder, false = note
     val dateFormat = remember { SimpleDateFormat("MMM d", Locale.getDefault()) }
@@ -72,7 +68,7 @@ fun JobNotesSection(jobId: Long, modifier: Modifier = Modifier) {
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { scope.launch { JobNoteStore.delete(context, note) } }) {
+                    IconButton(onClick = { onDelete(note) }) {
                         Icon(Icons.Default.Close, contentDescription = "Delete")
                     }
                 }
@@ -89,7 +85,7 @@ fun JobNotesSection(jobId: Long, modifier: Modifier = Modifier) {
             initialReminder = reminder,
             onSave = { text, isReminder ->
                 adding = null
-                scope.launch { JobNoteStore.add(context, jobId, text, isReminder) }
+                onAdd(text, isReminder)
             },
             onDismiss = { adding = null }
         )
@@ -193,13 +189,19 @@ fun ReminderPopup(
 
 /** The notes and reminders for one job, from the Jobs screen. */
 @Composable
-fun JobNotesDialog(job: Job, onDismiss: () -> Unit) {
+fun JobNotesDialog(
+    job: Job,
+    notes: List<JobNote>,
+    onAdd: (text: String, isReminder: Boolean) -> Unit,
+    onDelete: (JobNote) -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Notes · ${job.name}") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                JobNotesSection(jobId = job.id)
+                JobNotesSection(notes, onAdd, onDelete)
             }
         },
         confirmButton = {

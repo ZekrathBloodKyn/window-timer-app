@@ -18,10 +18,13 @@ import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.JobKind
+import dev.wolsey.windowtimer.data.db.JobNote
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.Visit
 import dev.wolsey.windowtimer.data.store.JobNoteStore
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.store.SavedCrewStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.store.VisitStore
 import dev.wolsey.windowtimer.timer.ActiveRun
@@ -32,6 +35,7 @@ import dev.wolsey.windowtimer.timer.TimerService
 import dev.wolsey.windowtimer.timer.formatClock
 import dev.wolsey.windowtimer.timer.interiorMillis
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 import dev.wolsey.windowtimer.ui.saveThenToast
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -44,6 +48,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -116,6 +121,16 @@ class TimerViewModel(
             )
         ) { current() }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), current())
+
+    /** The notes and reminders of the saved job whose name is entered, if there is one. */
+    val notes: StateFlow<List<JobNote>> = state.map { it.existingJob?.id }.distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else JobNoteStore.forJob(app, id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
+
+    /** The saved crews offered as chips, and saving the picked crew as a new one. */
+    val crews: StateFlow<List<SavedCrew>> = SavedCrewStore.crews(app)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), emptyList())
+    val crewEditor = NameCheckedEditor<SavedCrew>(viewModelScope) { SavedCrewStore.save(app, it) }
 
     init {
         // Poll the service only while the screen's state is being watched.
@@ -251,6 +266,20 @@ class TimerViewModel(
 
     fun markDeparture(visit: Visit) {
         app.saveThenToast("Departure marked") { VisitStore.markDeparture(app, visit) }
+    }
+
+    /** From the job-name dropdown. */
+    fun deleteJob(job: Job) {
+        viewModelScope.launch { JobStore.delete(app, job) }
+    }
+
+    fun addNote(text: String, isReminder: Boolean) {
+        val job = state.value.existingJob ?: return
+        viewModelScope.launch { JobNoteStore.add(app, job.id, text, isReminder) }
+    }
+
+    fun deleteNote(note: JobNote) {
+        viewModelScope.launch { JobNoteStore.delete(app, note) }
     }
 
     fun saveJob() {

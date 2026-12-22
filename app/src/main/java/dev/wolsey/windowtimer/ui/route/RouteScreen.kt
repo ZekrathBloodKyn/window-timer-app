@@ -33,9 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +57,7 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
     val autoOrder = state.autoOrder
     val returnToShop = state.returnToShop
     val search = viewModel.search
-    var fixing by remember { mutableStateOf<String?>(null) }   // address being checked
+    val fix by viewModel.fix.collectAsStateWithLifecycle()   // the address being checked
 
     Column(
         modifier = Modifier
@@ -98,7 +95,7 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = { fixing = shopAddress }) { Text("Location") }
+                TextButton(onClick = { viewModel.openLocation(shopAddress) }) { Text("Location") }
             }
         }
 
@@ -150,7 +147,7 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
                                     enabled = job.address.isNotBlank()
                                 ) { Text("Navigate") }
                                 TextButton(
-                                    onClick = { fixing = job.address },
+                                    onClick = { viewModel.openLocation(job.address) },
                                     enabled = job.address.isNotBlank()
                                 ) { Text("Location") }
                             }
@@ -309,15 +306,21 @@ fun RouteScreen(onBack: () -> Unit, viewModel: RouteViewModel = viewModel()) {
             )
         }
 
-        fixing?.let { address ->
+        fix?.let {
+            val address = it.address
             LocationDialog(
                 title = if (address == shopAddress) "Shop location"
-                else jobs.firstOrNull { it.address == address }?.name ?: "Location",
-                address = address,
+                else jobs.firstOrNull { job -> job.address == address }?.name ?: "Location",
+                fix = it,
                 place = state.placeFor(address),
-                near = if (address == shopAddress) null else state.shopPoint,
-                onChanged = viewModel::onLocationChanged,
-                onDismiss = { fixing = null }
+                search = viewModel.fixSearch,
+                onSearchChange = viewModel::onFixSearchChange,
+                coordinates = viewModel.fixCoordinates,
+                onCoordinatesChange = viewModel::onFixCoordinatesChange,
+                onLookUp = viewModel::lookUpLocation,
+                onSetSpot = viewModel::setLocationSpot,
+                onForget = viewModel::forgetLocation,
+                onDismiss = viewModel::closeLocation
             )
         }
     }

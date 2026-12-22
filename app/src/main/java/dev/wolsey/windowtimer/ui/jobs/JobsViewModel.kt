@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dev.wolsey.windowtimer.data.db.Job
+import dev.wolsey.windowtimer.data.db.JobNote
 import dev.wolsey.windowtimer.data.store.JobNoteStore
 import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.TypeStore
@@ -47,6 +48,14 @@ class JobsViewModel(
     fun onSearchChange(text: String) {
         search = text.take(40)
         handle[KEY_SEARCH] = search
+    }
+
+    fun addNote(job: Job, text: String, isReminder: Boolean) {
+        viewModelScope.launch { JobNoteStore.add(app, job.id, text, isReminder) }
+    }
+
+    fun deleteNote(note: JobNote) {
+        viewModelScope.launch { JobNoteStore.delete(app, note) }
     }
 
     fun startEdit(job: Job) {

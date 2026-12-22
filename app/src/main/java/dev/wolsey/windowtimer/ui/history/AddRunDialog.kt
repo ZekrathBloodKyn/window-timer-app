@@ -13,7 +13,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -21,15 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
+import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.Run
-import dev.wolsey.windowtimer.data.store.PersonStore
-import dev.wolsey.windowtimer.data.store.TypeStore
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.timer.totalMillis
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 import dev.wolsey.windowtimer.ui.timer.JobNameField
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,10 +40,12 @@ import java.util.Locale
  */
 @Composable
 fun AddRunDialog(
+    choices: DialogChoices,
+    crewEditor: NameCheckedEditor<SavedCrew>,
+    onDeleteJob: (Job) -> Unit,
     onSave: (Run) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     val format = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
 
     var name by remember { mutableStateOf("") }
@@ -55,10 +56,9 @@ fun AddRunDialog(
     var pickingDate by remember { mutableStateOf(false) }
     var pickingTime by remember { mutableStateOf(false) }
 
-    val types by remember { TypeStore.types(context) }.collectAsState(initial = emptyList())
-    val standard = types.firstOrNull { it.isStandard }
-    val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
-    val crewState = rememberCrewEditState(null, people, standard)
+    val types = choices.types
+    val standard = choices.standard
+    val crewState = rememberCrewEditState(null, choices.people, standard, choices.lastCrewIds)
 
     val members = crewState.members()
     val totals = Crew.totals(members)
@@ -83,6 +83,8 @@ fun AddRunDialog(
                 JobNameField(
                     name = name,
                     onNameChange = { name = it },
+                    jobs = choices.jobs,
+                    onDeleteJob = onDeleteJob,
                     onPick = { job ->
                         name = job.name
                         // Picking a saved job hands its windows out between the crew by pace.
@@ -144,7 +146,7 @@ fun AddRunDialog(
 
                 Text("Windows done", style = MaterialTheme.typography.titleSmall)
                 if (crewState.loaded) {
-                    CrewEditor(crewState, types, standard, startedAt)
+                    CrewEditor(crewState, types, standard, startedAt, choices.crews, crewEditor)
                 }
             }
         },

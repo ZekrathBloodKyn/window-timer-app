@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.Visit
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -50,6 +51,7 @@ fun withTimeOfDay(base: Long, hour: Int, minute: Int): Long =
 @Composable
 fun EditVisitDialog(
     visit: Visit,
+    people: List<Person>,
     onSave: (Visit) -> Unit,
     // False for a visit that has runs: their crews say who was there, not the visit.
     showPeople: Boolean = true,
@@ -86,6 +88,7 @@ fun EditVisitDialog(
                 // nobody saved unless the chips are changed.
                 if (showPeople) {
                     VisitPeoplePicker(
+                        people = people,
                         selected = peopleIds,
                         onChange = { peopleIds = it },
                         saveStart = false

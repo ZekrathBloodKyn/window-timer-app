@@ -66,7 +66,11 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel(
             AlertEditor(
                 index = index,
                 config = config,
-                onChange = { updated -> viewModel.setAlert(index, updated) }
+                onChange = { updated -> viewModel.setAlert(index, updated) },
+                onUseFile = { viewModel.useSoundFile(index, it) },
+                onUseBeeps = { viewModel.useBeeps(index) },
+                testing = viewModel.testing == index,
+                onTest = { viewModel.toggleTest(index) }
             )
         }
 

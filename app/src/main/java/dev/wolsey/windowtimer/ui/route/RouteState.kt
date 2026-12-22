@@ -107,3 +107,6 @@ fun routeUiState(
 /** Moves the stop at route position [from] to where the stop at [to] is. */
 fun List<String>.moveStop(from: Int, to: Int): List<String> =
     toMutableList().apply { add(to, removeAt(from)) }
+
+/** The Location dialog: which address it's checking, and how the last change went. */
+data class LocationFix(val address: String, val message: String? = null, val busy: Boolean = false)

@@ -45,6 +45,7 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val choices by viewModel.choices.collectAsStateWithLifecycle()
     val filters = state.filters
     val people = state.data.people
     val preset = filters.preset
@@ -237,6 +238,8 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
     editingRun?.let { run ->
         EditRunDialog(
             run = run,
+            choices = choices,
+            crewEditor = viewModel.crewEditor,
             onSave = { updated ->
                 viewModel.updateRun(updated)
                 editingRun = null
@@ -249,6 +252,7 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
     editingVisit?.let { visit ->
         EditVisitDialog(
             visit = visit,
+            people = choices.people,
             showPeople = visit.id !in state.visitWindowTotals,
             onSave = { updated ->
                 viewModel.updateVisit(updated)
@@ -261,6 +265,9 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
     @Suppress("AssignedValueIsNeverRead")
     if (adding) {
         AddRunDialog(
+            choices = choices,
+            crewEditor = viewModel.crewEditor,
+            onDeleteJob = viewModel::deleteJob,
             onSave = { run ->
                 viewModel.addRun(run)
                 adding = false
@@ -272,6 +279,8 @@ fun HistoryScreen(onBack: () -> Unit, viewModel: HistoryViewModel = viewModel())
     @Suppress("AssignedValueIsNeverRead")
     if (addingVisit) {
         AddVisitDialog(
+            choices = choices,
+            onDeleteJob = viewModel::deleteJob,
             onSave = { visit ->
                 viewModel.addVisit(visit)
                 addingVisit = false

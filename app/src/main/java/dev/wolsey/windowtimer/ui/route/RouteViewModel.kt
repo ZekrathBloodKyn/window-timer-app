@@ -14,12 +14,14 @@ import dev.wolsey.windowtimer.data.db.GeoPlace
 import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.routing.RoutePlanner
 import dev.wolsey.windowtimer.data.routing.RoutingException
+import dev.wolsey.windowtimer.data.routing.parseCoordinates
 import dev.wolsey.windowtimer.data.store.GeoStore
 import dev.wolsey.windowtimer.data.store.JobStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -117,6 +119,84 @@ class RouteViewModel(
 
     /** A location was set by hand, which can change the best order. */
     fun onLocationChanged() = refresh.update { it + 1 }
+
+    // ---- The Location dialog -----------------------------------------------------------
+
+    private val _fix = MutableStateFlow<LocationFix?>(null)
+    val fix: StateFlow<LocationFix?> = _fix.asStateFlow()
+
+    // Compose state, like the search, so the fields read what's typed straight back.
+    var fixSearch: String by mutableStateOf("")
+        private set
+    var fixCoordinates: String by mutableStateOf("")
+        private set
+
+    fun openLocation(address: String) {
+        fixSearch = address
+        fixCoordinates = ""
+        _fix.value = LocationFix(address)
+    }
+
+    fun closeLocation() {
+        _fix.value = null
+    }
+
+    fun onFixSearchChange(text: String) {
+        fixSearch = text.take(120)
+    }
+
+    fun onFixCoordinatesChange(text: String) {
+        fixCoordinates = text.take(60)
+    }
+
+    /** Looks the address up again with the search text, near the shop for a job's address. */
+    fun lookUpLocation() {
+        val address = _fix.value?.address ?: return
+        val near = if (address == shopAddress) null else state.value.shopPoint
+        val search = fixSearch
+        _fix.update { it?.copy(busy = true, message = null) }
+        viewModelScope.launch {
+            val message = try {
+                if (GeoStore.lookup(app, address, search, near) == null) "Nothing found for that search."
+                else {
+                    onLocationChanged()
+                    "Location updated."
+                }
+            } catch (e: RoutingException) {
+                e.message
+            }
+            _fix.update { if (it?.address == address) it.copy(busy = false, message = message) else it }
+        }
+    }
+
+    /** Pins the address to the typed latitude and longitude. */
+    fun setLocationSpot() {
+        val address = _fix.value?.address ?: return
+        val point = parseCoordinates(fixCoordinates)
+        if (point == null) {
+            fixMessage(address, "That doesn't look like a latitude and longitude.")
+            return
+        }
+        viewModelScope.launch {
+            GeoStore.setManual(app, address, point)
+            if (_fix.value?.address == address) fixCoordinates = ""
+            fixMessage(address, "Location set.")
+            onLocationChanged()
+        }
+    }
+
+    /** Drops the saved location so it's looked up again next time. */
+    fun forgetLocation() {
+        val address = _fix.value?.address ?: return
+        viewModelScope.launch {
+            GeoStore.clear(app, address)
+            fixMessage(address, "Will be looked up again.")
+            onLocationChanged()
+        }
+    }
+
+    private fun fixMessage(address: String, message: String) =
+        _fix.update { if (it?.address == address) it.copy(message = message) else it }
 
     /** Puts the stops in driving order and rewrites the route. */
     private suspend fun orderStops() {

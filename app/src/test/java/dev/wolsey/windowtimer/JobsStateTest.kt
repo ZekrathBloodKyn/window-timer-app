@@ -33,6 +33,18 @@ class JobsStateTest {
     }
 
     @Test
+    fun eachJobGetsItsOwnNotesInOrder() {
+        val first = JobNote(jobId = 1, text = "gate code", createdAt = 1L, isReminder = false, id = 1)
+        val other = JobNote(jobId = 2, text = "dog", createdAt = 2L, isReminder = true, id = 2)
+        val second = JobNote(jobId = 1, text = "ladder", createdAt = 3L, isReminder = true, id = 3)
+
+        val s = jobsUiState(jobs, listOf(first, other, second), emptyList(), "")
+        assertEquals(listOf(first, second), s.notesFor(smith))
+        assertEquals(listOf(other), s.notesFor(jones))
+        assertEquals(emptyList<JobNote>(), s.notesFor(smith.copy(id = 99)))
+    }
+
+    @Test
     fun aLinkedJobIsFoundByItsId() {
         val s = jobsUiState(jobs, emptyList(), emptyList(), "")
         assertEquals(smith, s.linkedJob(jones))

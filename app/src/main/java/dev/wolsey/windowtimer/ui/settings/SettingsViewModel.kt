@@ -1,6 +1,8 @@
 package dev.wolsey.windowtimer.ui.settings
 
 import android.app.Application
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,10 +10,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.wolsey.windowtimer.alerts.AlertConfig
 import dev.wolsey.windowtimer.alerts.AlertSettings
+import dev.wolsey.windowtimer.alerts.Alerts
 import dev.wolsey.windowtimer.data.RoutingSettings
-import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.ShopSettings
 import dev.wolsey.windowtimer.data.db.Person
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.SavedCrewStore
@@ -20,6 +23,9 @@ import dev.wolsey.windowtimer.timer.IntervalPlan
 import dev.wolsey.windowtimer.timer.IntervalSettings
 import dev.wolsey.windowtimer.ui.Editing
 import dev.wolsey.windowtimer.ui.NameCheckedEditor
+import dev.wolsey.windowtimer.ui.saveThenToast
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -111,6 +117,49 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
             AlertSettings.save(app, index, default)
         }
         alerts.value = AlertSettings.defaults.toList()
+    }
+
+    /**
+     * Copies a picked sound file in for alert [index]. The copy and any error toast finish
+     * even if Settings closes; the alert shows the file's name if the screen's still open.
+     */
+    fun useSoundFile(index: Int, uri: Uri) {
+        viewModelScope.launch {
+            val name = app.saveThenToast(
+                messageFor = { if (it == null) "Couldn't use that file (must be audio, under 10 MB)" else null },
+                length = Toast.LENGTH_LONG
+            ) { AlertSettings.useSoundFile(app, index, uri) }
+            if (name != null) setAlert(index, alerts.value[index].copy(customName = name))
+        }
+    }
+
+    /** Back to generated beeps for alert [index], removing its sound file. */
+    fun useBeeps(index: Int) {
+        AlertSettings.deleteSound(app, index)
+        setAlert(index, alerts.value[index].copy(customName = null))
+    }
+
+    /** The alert being played by its Test button, if one is. */
+    var testing: Int? by mutableStateOf(null)
+        private set
+    private var testJob: Job? = null
+
+    /** Plays alert [index] as set now, or stops it if it's the one playing. */
+    fun toggleTest(index: Int) {
+        testJob?.cancel()
+        Alerts.stop()
+        if (testing == index) {
+            testing = null
+            return
+        }
+        val config = alerts.value[index]
+        Alerts.play(app, index, config)
+        testing = index
+        testJob = viewModelScope.launch {
+            // Back to "Test" once the sound has finished on its own.
+            delay(Alerts.durationMs(app, index, config) + 200)
+            testing = null
+        }
     }
 
     fun deleteType(type: WindowType) {

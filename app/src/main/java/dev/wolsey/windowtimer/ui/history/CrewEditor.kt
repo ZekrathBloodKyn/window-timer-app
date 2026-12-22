@@ -16,18 +16,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
 import dev.wolsey.windowtimer.data.Crew
 import dev.wolsey.windowtimer.data.CrewMember
 import dev.wolsey.windowtimer.data.Gap
-import dev.wolsey.windowtimer.data.normalized
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.Run
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.WindowType
-import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.normalized
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 import dev.wolsey.windowtimer.ui.timer.CountRow
 import dev.wolsey.windowtimer.ui.timer.CrewChips
 import dev.wolsey.windowtimer.ui.timer.SavedCrewChips
@@ -133,12 +133,16 @@ class CrewEditState {
 
 /** Fills the state in once the people and the Standard type have loaded. */
 @Composable
-fun rememberCrewEditState(run: Run?, people: List<Person>, standard: WindowType?): CrewEditState {
-    val context = LocalContext.current
+fun rememberCrewEditState(
+    run: Run?,
+    people: List<Person>,
+    standard: WindowType?,
+    lastCrewIds: List<Long>
+): CrewEditState {
     val state = remember { CrewEditState() }
     LaunchedEffect(people, standard?.id) {
         if (!state.loaded && people.isNotEmpty() && standard != null) {
-            state.load(run, people, standard, PersonStore.lastCrewIds(context))
+            state.load(run, people, standard, lastCrewIds)
         }
     }
     return state
@@ -154,7 +158,9 @@ fun CrewEditor(
     state: CrewEditState,
     types: List<WindowType>,
     standard: WindowType?,
-    runStartMs: Long
+    runStartMs: Long,
+    crews: List<SavedCrew>,
+    crewEditor: NameCheckedEditor<SavedCrew>
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (state.choices.size > 1) {
@@ -165,7 +171,12 @@ fun CrewEditor(
                 enabled = true
             )
             SavedCrewChips(
-                state.choices, state.selected, { state.setSelected(it, standard) }, enabled = true
+                people = state.choices,
+                crews = crews,
+                crewEditor = crewEditor,
+                selectedIds = state.selected,
+                onChange = { state.setSelected(it, standard) },
+                enabled = true
             )
         }
         state.crewPeople().forEach { person ->

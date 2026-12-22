@@ -17,43 +17,32 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import dev.wolsey.windowtimer.data.db.GeoPlace
-import dev.wolsey.windowtimer.data.routing.LatLng
-import dev.wolsey.windowtimer.data.routing.RoutingException
-import dev.wolsey.windowtimer.data.routing.parseCoordinates
-import dev.wolsey.windowtimer.data.store.GeoStore
-import kotlinx.coroutines.launch
 
 /**
- * Shows where the app thinks [address] is, and lets you correct it. [place] is null until
- * the address has been looked up. [onChanged] is called after anything that moves a stop,
- * so the route can be planned again.
+ * Shows where the app thinks [fix]'s address is, and lets you correct it: search again,
+ * type the exact spot, or forget it. [place] is null until the address has been looked up.
  */
 @Composable
 fun LocationDialog(
     title: String,
-    address: String,
+    fix: LocationFix,
     place: GeoPlace?,
-    near: LatLng?,
-    onChanged: () -> Unit,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    coordinates: String,
+    onCoordinatesChange: (String) -> Unit,
+    onLookUp: () -> Unit,
+    onSetSpot: () -> Unit,
+    onForget: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var search by remember { mutableStateOf(address) }
-    var coordinates by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val address = fix.address
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -88,40 +77,22 @@ fun LocationDialog(
                 Text("Search again", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = search,
-                    onValueChange = { search = it.take(120) },
+                    onValueChange = onSearchChange,
                     label = { Text("Search for") },
                     supportingText = { Text("Try a corrected address or a nearby business. The job's address isn't changed.") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
-                    enabled = !busy && search.isNotBlank(),
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            try {
-                                val found = GeoStore.lookup(context, address, search, near)
-                                if (found == null) {
-                                    message = "Nothing found for that search."
-                                } else {
-                                    message = "Location updated."
-                                    onChanged()
-                                }
-                            } catch (e: RoutingException) {
-                                message = e.message
-                            } finally {
-                                busy = false
-                            }
-                        }
-                    }
-                ) { Text(if (busy) "Looking up…" else "Look up") }
+                    enabled = !fix.busy && search.isNotBlank(),
+                    onClick = onLookUp
+                ) { Text(if (fix.busy) "Looking up…" else "Look up") }
 
                 HorizontalDivider()
 
                 Text("Set the exact spot", style = MaterialTheme.typography.titleSmall)
                 OutlinedTextField(
                     value = coordinates,
-                    onValueChange = { coordinates = it.take(60) },
+                    onValueChange = onCoordinatesChange,
                     label = { Text("Latitude, longitude") },
                     placeholder = { Text("40.1149, -111.6549") },
                     supportingText = {
@@ -132,32 +103,14 @@ fun LocationDialog(
                 )
                 Button(
                     enabled = coordinates.isNotBlank(),
-                    onClick = {
-                        val point = parseCoordinates(coordinates)
-                        if (point == null) {
-                            message = "That doesn't look like a latitude and longitude."
-                        } else {
-                            scope.launch {
-                                GeoStore.setManual(context, address, point)
-                                coordinates = ""
-                                message = "Location set."
-                                onChanged()
-                            }
-                        }
-                    }
+                    onClick = onSetSpot
                 ) { Text("Use these coordinates") }
 
                 if (place != null) {
-                    TextButton(onClick = {
-                        scope.launch {
-                            GeoStore.clear(context, address)
-                            message = "Will be looked up again."
-                            onChanged()
-                        }
-                    }) { Text(if (place.manual) "Go back to automatic" else "Forget and look up again") }
+                    TextButton(onClick = onForget) { Text(if (place.manual) "Go back to automatic" else "Forget and look up again") }
                 }
 
-                message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                fix.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }

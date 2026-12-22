@@ -186,7 +186,15 @@ fun JobsScreen(onBack: () -> Unit, viewModel: JobsViewModel = viewModel()) {
     }
 
     @Suppress("AssignedValueIsNeverRead")
-    notesFor?.let { job -> JobNotesDialog(job = job, onDismiss = { notesFor = null }) }
+    notesFor?.let { job ->
+        JobNotesDialog(
+            job = job,
+            notes = state.notesFor(job),
+            onAdd = { text, isReminder -> viewModel.addNote(job, text, isReminder) },
+            onDelete = viewModel::deleteNote,
+            onDismiss = { notesFor = null }
+        )
+    }
 
     @Suppress("AssignedValueIsNeverRead")
     deleting?.let { job ->

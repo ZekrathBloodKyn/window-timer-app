@@ -2,11 +2,7 @@ package dev.wolsey.windowtimer.ui.history
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
-import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.ui.timer.CrewChips
 
 /**
@@ -18,14 +14,12 @@ import dev.wolsey.windowtimer.ui.timer.CrewChips
  */
 @Composable
 fun VisitPeoplePicker(
+    people: List<Person>,
     selected: List<Long>,
     onChange: (List<Long>) -> Unit,
     fallback: List<Long> = emptyList(),
     saveStart: Boolean = true
 ) {
-    val context = LocalContext.current
-    val people by remember { PersonStore.people(context) }.collectAsState(initial = emptyList())
-
     val needsStart = people.isNotEmpty() && people.none { it.id in selected }
     val start = if (!needsStart) selected else {
         fallback.filter { id -> people.any { it.id == id } }

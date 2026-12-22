@@ -4,12 +4,17 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.Run
+import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.Visit
+import dev.wolsey.windowtimer.data.store.JobStore
 import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.RunStore
+import dev.wolsey.windowtimer.data.store.SavedCrewStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.store.VisitStore
+import dev.wolsey.windowtimer.ui.NameCheckedEditor
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +51,16 @@ class HistoryViewModel(
             historyUiState(filters.value, HistoryData(), System.currentTimeMillis())
         )
 
+    /** For the add and edit dialogs. */
+    val choices: StateFlow<DialogChoices> =
+        combine(TypeStore.types(app), PersonStore.people(app), JobStore.jobs(app), SavedCrewStore.crews(app)) {
+                types, people, jobs, crews ->
+            DialogChoices(types, people, jobs, crews, PersonStore.lastCrewIds(app))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DialogChoices())
+
+    /** Saving the crew picked in a run dialog as a new saved crew. */
+    val crewEditor = NameCheckedEditor<SavedCrew>(viewModelScope) { SavedCrewStore.save(app, it) }
+
     // ---- Filters -----------------------------------------------------------------------
 
     fun setJobs(jobs: List<String>) = update { it.copy(jobs = jobs) }
@@ -67,6 +82,9 @@ class HistoryViewModel(
     fun addVisit(visit: Visit) = save { VisitStore.add(app, visit) }
     fun updateVisit(visit: Visit) = save { VisitStore.update(app, visit) }
     fun deleteVisit(visit: Visit) = save { VisitStore.delete(app, visit) }
+
+    /** From a job-name dropdown in the add dialogs. */
+    fun deleteJob(job: Job) = save { JobStore.delete(app, job) }
 
     /** The stores finish a save even if this screen closes first (see outlivingCaller). */
     private fun save(block: suspend () -> Unit) {

@@ -165,10 +165,11 @@ unit-tested.
 - [x] Text fields (commit: see "Keep typed text in Compose state"): what's typed is held
   in Compose state in the ViewModels, not a `StateFlow`, so a field never reads back a
   stale value (dropped letters, a jumping cursor). Fast typing checked on the emulator.
-- [ ] Later, if wanted: a few widgets still read the stores themselves: `JobNameField`
-  (job list), `JobNotesSection`/`JobNotesDialog`, `SavedCrewChips` (saved crews and the
-  save) and `AlertEditor` (choosing a sound file, test playback). They work; moving them
-  is tidying, not a fix.
+- [x] Widgets (commit: see "Give the shared widgets their data from the ViewModels"): the
+  job-name dropdown, job notes, saved-crew chips, History's add/edit dialogs, Route's
+  location dialog and the alert editor no longer read or save data themselves; each
+  screen's ViewModel supplies it. Only UI work is left in the screens: opening Maps or
+  another app, and the keep-screen-on and permission requests.
 - [ ] Later, if wanted: Compose 1.13 marks value-based `TextField` deprecated in favor of
   `TextFieldState`. It still works; moving over is a separate change across every field.
 

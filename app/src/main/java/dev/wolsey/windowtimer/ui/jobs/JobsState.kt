@@ -15,11 +15,14 @@ data class JobsUiState(
     /** The jobs matching [search] by name or address, ignoring case. */
     val shownJobs: List<Job> = emptyList(),
     val noteCounts: Map<Long, NoteCounts> = emptyMap(),
+    /** Each job's notes and reminders, oldest first. */
+    val notesByJob: Map<Long, List<JobNote>> = emptyMap(),
     /** The job being edited, and why its last save was refused. */
     val editing: Job? = null,
     val editError: String? = null
 ) {
     fun linkedJob(job: Job): Job? = jobs.firstOrNull { it.id == job.linkedJobId }
+    fun notesFor(job: Job): List<JobNote> = notesByJob[job.id].orEmpty()
 }
 
 /** Works out what the Jobs screen shows. */
@@ -32,6 +35,7 @@ fun jobsUiState(
     editError: String? = null
 ): JobsUiState {
     val query = search.trim()
+    val byJob = notes.groupBy { it.jobId }
     return JobsUiState(
         jobs = jobs,
         types = types,
@@ -39,7 +43,8 @@ fun jobsUiState(
         shownJobs = if (query.isEmpty()) jobs else jobs.filter {
             it.name.contains(query, ignoreCase = true) || it.address.contains(query, ignoreCase = true)
         },
-        noteCounts = notes.groupBy { it.jobId }.mapValues { (_, list) ->
+        notesByJob = byJob,
+        noteCounts = byJob.mapValues { (_, list) ->
             NoteCounts(
                 notes = list.count { !it.isReminder },
                 reminders = list.count { it.isReminder && !it.done }

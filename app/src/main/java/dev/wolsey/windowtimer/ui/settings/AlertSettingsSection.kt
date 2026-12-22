@@ -1,6 +1,6 @@
 package dev.wolsey.windowtimer.ui.settings
 
-import android.widget.Toast
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -14,51 +14,35 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.alerts.AlertConfig
 import dev.wolsey.windowtimer.alerts.AlertSettings
-import dev.wolsey.windowtimer.alerts.Alerts
-import dev.wolsey.windowtimer.ui.saveThenToast
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
+/**
+ * One alert's settings: on or off, a sound file or generated beeps, and a test button.
+ * [onUseFile] is given the file picked; [onTest] starts or stops playing it, and [testing]
+ * says whether it's playing.
+ */
 @Composable
-fun AlertEditor(index: Int, config: AlertConfig, onChange: (AlertConfig) -> Unit) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+fun AlertEditor(
+    index: Int,
+    config: AlertConfig,
+    onChange: (AlertConfig) -> Unit,
+    onUseFile: (Uri) -> Unit,
+    onUseBeeps: () -> Unit,
+    testing: Boolean,
+    onTest: () -> Unit
+) {
     val title = listOf(
         "Early alerts", "Middle alerts", "Late alerts", "Final alert",
         "Part complete", "Stopwatch alert"
     )[index]
-    var testing by remember { mutableStateOf(false) }
-    var testJob by remember { mutableStateOf<Job?>(null) }
-
-    val picker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                // The copy, its name and any error toast finish even if Settings closes;
-                // this screen only shows the new name if it's still open.
-                val name = context.saveThenToast(
-                    messageFor = {
-                        if (it == null) "Couldn't use that file (must be audio, under 10 MB)" else null
-                    },
-                    length = Toast.LENGTH_LONG
-                ) { AlertSettings.useSoundFile(context, index, uri) }
-                if (name != null) onChange(config.copy(customName = name))
-            }
-        }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) onUseFile(uri)
     }
 
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -92,10 +76,7 @@ fun AlertEditor(index: Int, config: AlertConfig, onChange: (AlertConfig) -> Unit
                         Text("Choose different file")
                     }
                     OutlinedButton(
-                        onClick = {
-                            AlertSettings.deleteSound(context, index)
-                            onChange(config.copy(customName = null))
-                        },
+                        onClick = onUseBeeps,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Use beeps instead")
@@ -143,21 +124,7 @@ fun AlertEditor(index: Int, config: AlertConfig, onChange: (AlertConfig) -> Unit
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        if (testing) {
-                            Alerts.stop()
-                            testJob?.cancel()
-                            testing = false
-                        } else {
-                            Alerts.play(context, index, config)
-                            testing = true
-                            testJob = scope.launch {
-                                // Flip back to "Test" once the sound has finished on its own.
-                                delay(Alerts.durationMs(context, index, config) + 200)
-                                testing = false
-                            }
-                        }
-                    },
+                    onClick = onTest,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (testing) "Stop" else "Test")

@@ -22,10 +22,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.wolsey.windowtimer.data.db.Job
 import dev.wolsey.windowtimer.data.db.Visit
-import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.ui.timer.JobNameField
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -38,15 +37,14 @@ import java.util.Locale
 /** Adds a visit from the past: a job name, an arrival, and an optional departure. */
 @Composable
 fun AddVisitDialog(
+    choices: DialogChoices,
+    onDeleteJob: (Job) -> Unit,
     onSave: (Visit) -> Unit,
     onDismiss: () -> Unit
 ) {
     val format = remember { SimpleDateFormat("EEE MMM d, h:mm a", Locale.getDefault()) }
 
-    val context = LocalContext.current
     var name by remember { mutableStateOf("") }
-    // Starts with the crew from the last run, like the timer screen.
-    val lastCrew = remember { PersonStore.lastCrewIds(context) }
     var peopleIds by remember { mutableStateOf(emptyList<Long>()) }
     var arrivedAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var departedAt by remember { mutableStateOf<Long?>(null) }
@@ -73,15 +71,19 @@ fun AddVisitDialog(
                 JobNameField(
                     name = name,
                     onNameChange = { name = it },
+                    jobs = choices.jobs,
                     onPick = { job -> name = job.name },
+                    onDeleteJob = onDeleteJob,
                     enabled = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                // Starts with the crew from the last run, like the timer screen.
                 VisitPeoplePicker(
+                    people = choices.people,
                     selected = peopleIds,
                     onChange = { peopleIds = it },
-                    fallback = lastCrew
+                    fallback = choices.lastCrewIds
                 )
 
                 Text("Arrived", style = MaterialTheme.typography.titleSmall)
