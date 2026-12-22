@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer
 
+import dev.wolsey.windowtimer.data.sync.Sync
 import dev.wolsey.windowtimer.data.db.AppDatabase
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +33,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 class MainActivity : ComponentActivity() {
+    /** Each time the app comes to the front, sync if signed in. */
+    override fun onStart() {
+        super.onStart()
+        Sync.onAppOpen(applicationContext, lifecycleScope)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

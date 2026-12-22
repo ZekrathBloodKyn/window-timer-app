@@ -15,7 +15,7 @@ import kotlinx.coroutines.runBlocking
     entities = [
         Job::class, RunRow::class, RunCrewRow::class, VisitRow::class, VisitPersonRow::class,
         WindowType::class, Person::class, SavedCrewRow::class, SavedCrewMemberRow::class,
-        GeoPlace::class, JobNote::class
+        GeoPlace::class, JobNote::class, SyncState::class
     ],
     version = AppDatabase.VERSION,
     autoMigrations = [
@@ -28,6 +28,7 @@ import kotlinx.coroutines.runBlocking
         AutoMigration(from = 8, to = 9),
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
+        AutoMigration(from = 13, to = 14),
     ],
     exportSchema = true
 )
@@ -40,6 +41,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun savedCrewDao(): SavedCrewDao
     abstract fun geoPlaceDao(): GeoPlaceDao
     abstract fun jobNoteDao(): JobNoteDao
+    abstract fun syncDao(): SyncDao
 
     companion object {
         @Volatile
@@ -59,7 +61,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** The version this build's entities describe. */
-        const val VERSION = 13
+        const val VERSION = 14
 
         private const val NAME = "windowtimer.db"
 

@@ -85,9 +85,11 @@ data class RunRow(
 @Entity(
     tableName = "run_crew",
     foreignKeys = [
-        ForeignKey(entity = RunRow::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["personId"], onDelete = ForeignKey.SET_NULL)
+        ForeignKey(entity = RunRow::class, parentColumns = ["id"], childColumns = ["runId"], onDelete = ForeignKey.CASCADE)
     ],
+    // No foreign key on personId: a synced record can name someone this phone hasn't
+    // received yet. Links between shared records are plain ids, as on the server.
+
     indices = [Index(value = ["runId"]), Index(value = ["personId"])]
 )
 data class RunCrewRow(

@@ -39,9 +39,11 @@ data class SavedCrewRow(
     tableName = "crew_members",
     primaryKeys = ["crewId", "personId"],
     foreignKeys = [
-        ForeignKey(entity = SavedCrewRow::class, parentColumns = ["id"], childColumns = ["crewId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["personId"], onDelete = ForeignKey.CASCADE)
+        ForeignKey(entity = SavedCrewRow::class, parentColumns = ["id"], childColumns = ["crewId"], onDelete = ForeignKey.CASCADE)
     ],
+    // No foreign key on personId: a synced record can name someone this phone hasn't
+    // received yet. Links between shared records are plain ids, as on the server.
+
     indices = [Index(value = ["personId"])]
 )
 data class SavedCrewMemberRow(

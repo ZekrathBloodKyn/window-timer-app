@@ -67,9 +67,11 @@ data class VisitRow(
 @Entity(
     tableName = "visit_people",
     foreignKeys = [
-        ForeignKey(entity = VisitRow::class, parentColumns = ["id"], childColumns = ["visitId"], onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = Person::class, parentColumns = ["id"], childColumns = ["personId"], onDelete = ForeignKey.SET_NULL)
+        ForeignKey(entity = VisitRow::class, parentColumns = ["id"], childColumns = ["visitId"], onDelete = ForeignKey.CASCADE)
     ],
+    // No foreign key on personId: a synced record can name someone this phone hasn't
+    // received yet. Links between shared records are plain ids, as on the server.
+
     indices = [Index(value = ["visitId"]), Index(value = ["personId"])]
 )
 data class VisitPersonRow(

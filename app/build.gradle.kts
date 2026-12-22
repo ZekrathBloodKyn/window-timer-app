@@ -68,6 +68,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
+    // Sync: background runs, and the encrypted sign-in.
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.datastore.preferences)
     // The screens' navigation routes are @Serializable. The version is set here, not left to
     // Lifecycle and Navigation (which bring in 1.7.3), because the upgrade test runs on the
     // app's copy and Room's test library needs 1.8 or it fails with AbstractMethodError.

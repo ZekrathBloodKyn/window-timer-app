@@ -37,14 +37,19 @@ import dev.wolsey.windowtimer.data.typePaceMap
 import dev.wolsey.windowtimer.ui.Editing
 import dev.wolsey.windowtimer.ui.NameCheckedEditor
 
-/** The people who can work a job, each with their own pace for every window type. */
+/**
+ * The people who can work a job, each with their own pace for every window type.
+ * [canEditPaces] and [canDelete] follow the server's rules when the phone syncs (see
+ * [PaceRules]); a locked person's paces show but can't be changed here.
+ */
 @Composable
 fun PeopleSection(
     people: List<Person>,
     types: List<WindowType>,
     editing: Editing<Person>?,
     editor: NameCheckedEditor<Person>,
-    onDelete: (Person) -> Unit
+    onDelete: (Person) -> Unit,
+    rules: PaceRules = PaceRules(null)
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("People", style = MaterialTheme.typography.titleMedium)
@@ -71,7 +76,7 @@ fun PeopleSection(
                 IconButton(onClick = { editor.edit(person) }) {
                     Icon(Icons.Default.Edit, contentDescription = "Edit ${person.name}")
                 }
-                if (!person.isOwner) {
+                if (!person.isOwner && rules.canDelete(person)) {
                     IconButton(onClick = { onDelete(person) }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete ${person.name}")
                     }
@@ -87,6 +92,7 @@ fun PeopleSection(
     editing?.let {
         EditPersonDialog(
             initial = it.initial,
+            pacesLocked = it.initial != null && !rules.canEditPaces(it.initial),
             types = types,
             nameTaken = it.nameTaken,
             onNameChange = editor::nameChanged,
@@ -99,6 +105,7 @@ fun PeopleSection(
 @Composable
 private fun EditPersonDialog(
     initial: Person?,
+    pacesLocked: Boolean,
     types: List<WindowType>,
     nameTaken: Boolean,
     onNameChange: () -> Unit,
@@ -151,12 +158,19 @@ private fun EditPersonDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (pacesLocked) {
+                    Text(
+                        "Only ${initial?.name ?: "this person"} or an admin can change these paces.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Text("Standard windows", style = MaterialTheme.typography.titleSmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = interior,
                         onValueChange = { interior = it.filter(Char::isDigit).take(2) },
                         label = { Text("Interior/hr") },
+                        enabled = !pacesLocked,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -165,6 +179,7 @@ private fun EditPersonDialog(
                         value = exterior,
                         onValueChange = { exterior = it.filter(Char::isDigit).take(2) },
                         label = { Text("Exterior/hr") },
+                        enabled = !pacesLocked,
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
@@ -185,6 +200,7 @@ private fun EditPersonDialog(
                                 value = typeInterior[type.id].orEmpty(),
                                 onValueChange = { typeInterior[type.id] = it.filter(Char::isDigit).take(2) },
                                 label = { Text("Interior/hr") },
+                                enabled = !pacesLocked,
                                 placeholder = {
                                     Text("%.0f".format(autoPace(preview, type, true, standard)))
                                 },
@@ -196,6 +212,7 @@ private fun EditPersonDialog(
                                 value = typeExterior[type.id].orEmpty(),
                                 onValueChange = { typeExterior[type.id] = it.filter(Char::isDigit).take(2) },
                                 label = { Text("Exterior/hr") },
+                                enabled = !pacesLocked,
                                 placeholder = {
                                     Text("%.0f".format(autoPace(preview, type, false, standard)))
                                 },
@@ -229,6 +246,11 @@ private fun EditPersonDialog(
                         )
                     }
 
+                    if (pacesLocked && initial != null) {
+                        // Paces exactly as they were, so the server sees no change to them.
+                        onSave(initial.copy(name = name.trim()))
+                        return@TextButton
+                    }
                     val person = (initial ?: Person("", 0, 0)).copy(
                         name = name.trim(),
                         interiorPace = interiorPace,

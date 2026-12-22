@@ -25,7 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 /**
- * Everything that can be set up: the shop, routing, window types, people, crews and alerts.
+ * Everything that can be set up: sync, the shop, routing, window types, people, crews and alerts.
  * Its values and what changing them does are in [SettingsViewModel]; each change is saved
  * as it's made.
  */
@@ -48,14 +48,29 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: SettingsViewModel = viewModel(
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
         }
 
+        SyncSection(
+            auth = state.auth,
+            status = state.syncStatus,
+            owner = state.owner,
+            form = viewModel.signInForm,
+            onFormChange = viewModel::onSignInFormChange,
+            onSignIn = viewModel::signIn,
+            onSignOut = viewModel::signOut,
+            onSyncNow = viewModel::syncNow
+        )
+
         ShopAddressSection(viewModel.shopAddress, viewModel::onShopAddressChange)
 
         RoutingSection(viewModel.apiKey, viewModel::onApiKeyChange)
 
-        WindowTypesSection(state.types, state.editingType, viewModel.typeEditor, viewModel::deleteType)
+        WindowTypesSection(
+            state.types, state.editingType, viewModel.typeEditor, viewModel::deleteType,
+            canEditPaces = state.paceRules.canEditTypePaces
+        )
 
         PeopleSection(
-            state.people, state.types, state.editingPerson, viewModel.personEditor, viewModel::deletePerson
+            state.people, state.types, state.editingPerson, viewModel.personEditor, viewModel::deletePerson,
+            rules = state.paceRules
         )
 
         CrewsSection(state.people, state.crews, state.editingCrew, viewModel.crewEditor, viewModel::deleteCrew)

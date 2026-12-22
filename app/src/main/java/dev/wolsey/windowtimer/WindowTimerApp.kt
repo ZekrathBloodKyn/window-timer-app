@@ -1,6 +1,8 @@
 package dev.wolsey.windowtimer
 
 import android.app.Application
+import dev.wolsey.windowtimer.data.sync.Sync
+import dev.wolsey.windowtimer.data.sync.SyncAccount
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,4 +14,10 @@ class WindowTimerApp : Application() {
      * Stores use it through [dev.wolsey.windowtimer.data.store.outlivingCaller].
      */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        SyncAccount.load(this)
+        Sync.watchChanges(this, scope)
+    }
 }

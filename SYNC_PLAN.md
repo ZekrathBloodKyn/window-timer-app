@@ -261,6 +261,41 @@ parent, and changing a child marks the parent dirty.
 
 ## Step 3: data sync
 
+Done. The engine is `data/sync/SyncEngine.kt`, run by `data/sync/Sync.kt`, talking to the
+server through `data/sync/PocketBase.kt`; the account and token are in
+`data/sync/SyncAccount.kt`, and the Settings section is `ui/settings/SyncSection.kt`. Where
+it differs from the plan below:
+
+- **Room version 14** adds `sync_state` and drops the foreign keys from `run_crew`,
+  `visit_people` and `crew_members` to `people`: a pulled run can name someone this phone
+  hasn't received yet. The links to the parent record stay.
+- **No one-at-a-time resend.** A refused batch names the record and gives its status, so
+  the engine deals with that record and resends the rest.
+- **Refusals other than a newer edit** (a member changing someone else's paces, a missing
+  field) put the server's copy back on the phone and are listed in Settings until the next
+  clean sync.
+- **Signed-in check.** The server reads a bad token as a guest, who sees no records, rather
+  than refusing it. Each sync reads the account's own user record first (a guest can't), and
+  refreshes the token only when it has less than 3 days left: refreshes count against the
+  sign-in limit.
+- **Rate limits** (`server/pb_migrations/1798000004_rate_limits.js`). Every record inside a
+  batch counts against the limits on its own, and the step 1 limits turned away a first
+  sync. Signed-in crew now get room for one; guests keep tight limits. The app waits and
+  retries when it hits a limit.
+- **The owner ("Me")** stays on the phone. A person who is still the unlinked "Me" isn't
+  sent. Once an admin links a person to the account (`user` on the server's person record),
+  the phone makes that person its owner and merges the old "Me" into them.
+- **Merging** a window type also rewrites it inside counts and per-type paces; merging a
+  person moves them in runs, visits and crews. The crew and active-run settings follow.
+- Cursors are cleared on sign-in and sign-out, so a new account pulls everything.
+- Debug builds allow `http://127.0.0.1` for the sync test's server; release builds don't.
+- Checked: `SyncTest` (JVM: edit order, records to JSON and back, filters, type renames,
+  token expiry); `SyncServerTest` on the emulator against a real PocketBase with an admin and
+  a member, run by `server/tests/app-sync.sh` (every collection both ways, batches and
+  pages, newer edit wins either way, deletes, name clashes merging jobs and window types
+  with their runs and notes, a member's pace edit refused, the owner link);
+  `DatabaseUpgradeTest` through version 14; the server checks.
+
 ### On the phone
 
 - A `sync_state` table with one cursor per collection: the last `updated` and `id` seen.

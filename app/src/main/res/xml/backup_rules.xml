@@ -9,6 +9,9 @@
      options, which go back to their defaults on a restored phone.
    - active_run.xml: the run in progress. A restored phone would otherwise offer to
      resume a run from the old phone.
+   - datastore/sync_account.preferences_pb: the sync sign-in. It's encrypted with a key
+     kept in the phone's Keystore, which isn't backed up, so a copy couldn't be read; a
+     restored phone signs in again.
 
    Keep migration.xml in: it records that the old data was already imported into the
    database, and without it the import would run again on top of the restored history.
@@ -16,4 +19,5 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="routing.xml" />
     <exclude domain="sharedpref" path="active_run.xml" />
+    <exclude domain="file" path="datastore/sync_account.preferences_pb" />
 </full-backup-content>

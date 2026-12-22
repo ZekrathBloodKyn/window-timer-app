@@ -35,7 +35,9 @@ fun WindowTypesSection(
     types: List<WindowType>,
     editing: Editing<WindowType>?,
     editor: NameCheckedEditor<WindowType>,
-    onDelete: (WindowType) -> Unit
+    onDelete: (WindowType) -> Unit,
+    /** False when signed in without admin rights: only an admin sets the types' paces. */
+    canEditPaces: Boolean = true
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Window types", style = MaterialTheme.typography.titleMedium)
@@ -76,6 +78,7 @@ fun WindowTypesSection(
     editing?.let {
         EditTypeDialog(
             initial = it.initial,
+            pacesLocked = it.initial != null && !canEditPaces,
             nameTaken = it.nameTaken,
             onNameChange = editor::nameChanged,
             onSave = editor::save,
@@ -87,6 +90,7 @@ fun WindowTypesSection(
 @Composable
 private fun EditTypeDialog(
     initial: WindowType?,
+    pacesLocked: Boolean,
     nameTaken: Boolean,
     onNameChange: () -> Unit,
     onSave: (WindowType) -> Unit,
@@ -112,10 +116,14 @@ private fun EditTypeDialog(
                     } else null,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (pacesLocked) {
+                    Text("Only an admin can change a window type's paces.", style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = interior,
                     onValueChange = { interior = it.filter(Char::isDigit).take(2) },
                     label = { Text("Interior windows per hour") },
+                    enabled = !pacesLocked,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -124,6 +132,7 @@ private fun EditTypeDialog(
                     value = exterior,
                     onValueChange = { exterior = it.filter(Char::isDigit).take(2) },
                     label = { Text("Exterior windows per hour") },
+                    enabled = !pacesLocked,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -139,6 +148,10 @@ private fun EditTypeDialog(
                         .coerceIn(WindowType.MIN_PACE, WindowType.MAX_PACE)
                     val exteriorPace = (exterior.toIntOrNull() ?: initial?.exteriorPace ?: 22)
                         .coerceIn(WindowType.MIN_PACE, WindowType.MAX_PACE)
+                    if (pacesLocked && initial != null) {
+                        onSave(initial.copy(name = name.trim()))
+                        return@TextButton
+                    }
                     val type = (initial ?: WindowType("", 0, 0)).copy(
                         name = name.trim(),
                         interiorPace = interiorPace,

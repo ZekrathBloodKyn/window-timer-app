@@ -112,6 +112,14 @@ There are two kinds of account:
 
 To link a crew account to their person (so they can set their own paces), an admin sets the
 person's **user** field in the **people** collection. Each account links to one person.
+The person must already be on the server. A phone's own person is shared once it has a real
+name; while it's still called "Me" it stays on the phone, so add them by name in the app (or
+in **people**) first. At its next sync, their phone makes the linked person its own and moves
+their past runs onto it.
+
+In the app, each crew member opens **Settings → Sync**, enters the server addresses (one per
+line, such as `https://timer-ts.example.com` and `https://timer.example.com`), their email and
+password.
 
 ## Backups
 
@@ -181,6 +189,18 @@ Downloads the pinned PocketBase once (checked against its checksum) into `.cache
 throwaway server with these migrations and hooks, and checks every rule above with an admin,
 two members and the superuser. Needs `curl`, `unzip` and `python3`; not Docker.
 
+The app's own sync is tested against the same throwaway server by `tests/app-sync.sh`. It
+starts PocketBase inside a running emulator (a test run's network is cut off, but the
+emulator's own loopback isn't), creates an admin and a member, installs the debug build and
+runs `SyncServerTest`. Build the APKs first:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # from the repo root
+server/tests/app-sync.sh
+```
+
+It refuses to run on a real phone, as it replaces the installed app.
+
 The tests don't cover Caddy. Its config was checked with `caddy validate`; to check the
 dashboard block for real, open `https://timer.example.com/_/` over mobile data (refused) and
 `https://timer-ts.example.com/_/` over Tailscale (opens).
@@ -190,6 +210,10 @@ dashboard block for real, open `https://timer.example.com/_/` over mobile data (
 - PocketBase listens only on `127.0.0.1:8090`; everything else reaches it through Caddy. It
   trusts Caddy's `X-Forwarded-For` for the caller's address (rate limits, superuser IPs), so
   don't expose port 8090 any other way.
-- Rate limits: 10 sign-ins a minute per address, plus general API limits (see
-  `pb_migrations/1798000000_settings.js`).
+- Rate limits, per address (`pb_migrations/1798000004_rate_limits.js`): 10 sign-ins a minute
+  for everyone. Guests, who can't read or write any records, get 300 calls per 10 seconds.
+  Signed-in crew get 1200, with up to 600 records created, so a phone's first sync fits;
+  each record inside a batch counts on its own. The app waits and retries when it hits a
+  limit, and refreshes its token only when it's within 3 days of expiring, so syncing
+  doesn't use up the sign-in limit.
 - `.env` holds the DNS token; it's in `.gitignore` and never committed.

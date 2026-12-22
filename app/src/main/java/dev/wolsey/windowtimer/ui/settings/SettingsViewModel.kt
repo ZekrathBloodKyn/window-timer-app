@@ -17,6 +17,10 @@ import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.store.PersonStore
+import dev.wolsey.windowtimer.data.sync.Auth
+import dev.wolsey.windowtimer.data.sync.Sync
+import dev.wolsey.windowtimer.data.sync.SyncAccount
+import dev.wolsey.windowtimer.data.sync.SyncStatus
 import dev.wolsey.windowtimer.data.store.SavedCrewStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.timer.IntervalPlan
@@ -44,8 +48,13 @@ data class SettingsUiState(
     val alerts: List<AlertConfig>,
     val editingType: Editing<WindowType>? = null,
     val editingPerson: Editing<Person>? = null,
-    val editingCrew: Editing<SavedCrew>? = null
-)
+    val editingCrew: Editing<SavedCrew>? = null,
+    val auth: Auth? = null,
+    val syncStatus: SyncStatus = SyncStatus()
+) {
+    val paceRules: PaceRules get() = PaceRules(auth)
+    val owner: Person? get() = people.firstOrNull { it.isOwner }
+}
 
 /**
  * The Settings screen's values and what changing them does. Each change is saved as it's
@@ -70,7 +79,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         combine(
             listOf<Flow<Any?>>(
                 TypeStore.types(app), PersonStore.people(app), SavedCrewStore.crews(app), plan, alerts,
-                typeEditor.state, personEditor.state, crewEditor.state
+                typeEditor.state, personEditor.state, crewEditor.state,
+                SyncAccount.auth(app), SyncAccount.status
             )
         ) { v ->
             @Suppress("UNCHECKED_CAST")
@@ -82,7 +92,9 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
                 alerts = v[4] as List<AlertConfig>,
                 editingType = v[5] as Editing<WindowType>?,
                 editingPerson = v[6] as Editing<Person>?,
-                editingCrew = v[7] as Editing<SavedCrew>?
+                editingCrew = v[7] as Editing<SavedCrew>?,
+                auth = v[8] as Auth?,
+                syncStatus = v[9] as SyncStatus
             )
         }.stateIn(
             viewModelScope,
@@ -169,6 +181,42 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun deletePerson(person: Person) {
         viewModelScope.launch { PersonStore.delete(app, person) }
     }
+
+    // ---- sync
+
+    /** The sign-in form, as typed. Server addresses are saved when signing in. */
+    var signInForm: SignInForm by mutableStateOf(
+        SignInForm(addresses = SyncAccount.addresses(app).joinToString("\n"))
+    )
+        private set
+
+    fun onSignInFormChange(form: SignInForm) {
+        val addressesChanged = form.addresses != signInForm.addresses
+        signInForm = form
+        // Signed in, an address edit applies from the next sync, if every line is usable.
+        if (addressesChanged && state.value.auth != null) {
+            val list = form.addresses.lines().map { it.trim().trimEnd('/') }.filter { it.isNotEmpty() }
+            if (list.isNotEmpty() && list.none { SyncAccount.problemWith(it) != null }) {
+                SyncAccount.saveAddresses(app, list)
+            }
+        }
+    }
+
+    fun signIn() {
+        val form = signInForm
+        signInForm = form.copy(busy = true, error = null)
+        viewModelScope.launch {
+            val problem = Sync.signIn(app, form.addresses.lines(), form.email, form.password)
+            // Forget the password either way; keep the email for another try.
+            signInForm = signInForm.copy(busy = false, error = problem, password = "")
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch { Sync.signOut(app) }
+    }
+
+    fun syncNow() = Sync.requestNow(app)
 
     fun deleteCrew(crew: SavedCrew) {
         viewModelScope.launch { SavedCrewStore.delete(app, crew.id) }

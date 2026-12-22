@@ -273,6 +273,10 @@ def main():
            batch(alice, [up(runrec(run2, t0 + 20, actualMs=7)), up(runrec(run, t0 + 5, actualMs=2))]), (400, 409))
     status, body = call("GET", records("runs", alice, f"/{run2}"), token=alice)
     check("a failed batch saves nothing", body.get("actualMs") == 3_000_000, body)
+    # Every record in a batch counts against the create limit: a first sync must fit.
+    sent = [batch(alice, [up(runrec(new_id(), t0)) for _ in range(50)]) for _ in range(3)]
+    check("a first sync's batches (150 records at once) aren't rate limited",
+          all(result[0] == 200 for result in sent), [result[0] for result in sent])
     status, body = call("GET", records("runs", alice, f"/{run}"), token=alice)
     check("a run's crew comes back intact", body.get("crew", [{}])[0].get("personId") == p_alice, body)
 
