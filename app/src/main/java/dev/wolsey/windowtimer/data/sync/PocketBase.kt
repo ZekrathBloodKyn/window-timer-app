@@ -27,6 +27,7 @@ class SignedOutException : Exception("Signed out")
 data class Auth(val token: String, val userId: String, val email: String, val role: String) {
     val isAdmin: Boolean get() = role == "admin"
 
+    /** The account as JSON, for keeping it (encrypted) on the phone. */
     fun toJson(): String = JSONObject()
         .put("token", token).put("userId", userId).put("email", email).put("role", role).toString()
 
@@ -64,6 +65,7 @@ data class Auth(val token: String, val userId: String, val email: String, val ro
  */
 class PocketBase(val baseUrl: String, var token: String? = null) {
 
+    /** Signs in with email and password, and keeps the token for the requests that follow. */
     fun signIn(email: String, password: String): Auth =
         Auth.fromResponse(
             call("POST", "/api/collections/users/auth-with-password",
@@ -184,9 +186,11 @@ class PocketBase(val baseUrl: String, var token: String? = null) {
         }
     }
 
+    /** One record created or replaced, as a request inside a batch ([batch]). */
     fun upsertRequest(collection: String, record: JSONObject): JSONObject =
         JSONObject().put("method", "PUT").put("url", "/api/collections/$collection/records").put("body", record)
 
+    /** Changes to the record [id], as a request inside a batch. */
     fun updateRequest(collection: String, id: String, body: JSONObject): JSONObject =
         JSONObject().put("method", "PATCH").put("url", "/api/collections/$collection/records/$id").put("body", body)
 

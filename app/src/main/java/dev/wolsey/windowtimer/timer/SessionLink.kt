@@ -61,6 +61,11 @@ object SessionLink {
         fun onEnded(session: SharedSession)
     }
 
+    /**
+     * Whether this phone's run is shared: [OFF] on its own (not signed in, or no run), [WAITING]
+     * signed in but the server can't be reached yet, [SHARED] following the crew's timer on the
+     * server.
+     */
     enum class Mode { OFF, WAITING, SHARED }
 
     /** For the Timer screen: whether the run is shared, and what this phone may do to it. */

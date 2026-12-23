@@ -18,6 +18,10 @@ data class PlanResult(
     val driveSeconds: Double?
 )
 
+/**
+ * Puts the day's stops in driving order: finds each address on the map (using what's already known
+ * first), asks OpenRouteService for the driving times between them, and picks the quickest order.
+ */
 object RoutePlanner {
 
     /** Works out the best order for [jobs], starting from [shopAddress]. */

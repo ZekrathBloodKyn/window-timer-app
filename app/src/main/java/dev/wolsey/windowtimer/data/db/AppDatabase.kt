@@ -11,6 +11,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
+/**
+ * The app's Room database: every table, its version, and the upgrades from each earlier version.
+ * Screens reach it through the stores in `data/store`, the sync engine through [syncDao].
+ */
 @Database(
     entities = [
         Job::class, RunRow::class, RunCrewRow::class, VisitRow::class, VisitPersonRow::class,
@@ -34,14 +38,23 @@ import kotlinx.coroutines.runBlocking
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
+    /** Saved jobs. */
     abstract fun jobDao(): JobDao
+    /** Runs and their crews. */
     abstract fun runDao(): RunDao
+    /** Visits and who was at them. */
     abstract fun visitDao(): VisitDao
+    /** Window types. */
     abstract fun windowTypeDao(): WindowTypeDao
+    /** People. */
     abstract fun personDao(): PersonDao
+    /** Saved crews and their members. */
     abstract fun savedCrewDao(): SavedCrewDao
+    /** Where addresses are on the map. */
     abstract fun geoPlaceDao(): GeoPlaceDao
+    /** Job notes and reminders. */
     abstract fun jobNoteDao(): JobNoteDao
+    /** What the sync engine reads and writes. */
     abstract fun syncDao(): SyncDao
 
     companion object {

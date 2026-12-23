@@ -5,6 +5,7 @@ package dev.wolsey.windowtimer.data
  * both counted from the run's start.
  */
 data class Gap(val fromMs: Long, val toMs: Long) {
+    /** Whether [t] falls in this gap: from [fromMs], up to but not including [toMs]. */
     operator fun contains(t: Long): Boolean = t in fromMs until toMs
 
     /** How much of this gap falls between [start] and [end]. */

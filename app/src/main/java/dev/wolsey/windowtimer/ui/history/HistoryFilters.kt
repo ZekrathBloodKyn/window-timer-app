@@ -43,6 +43,7 @@ internal fun JobFilter(names: List<String>, selected: List<String>, onChange: (L
     var query by remember { mutableStateOf("") }
     val matches = if (query.isBlank()) names
     else names.filter { it.ifBlank { "Unnamed job" }.contains(query.trim(), ignoreCase = true) }
+    /** Whether [name] is picked, ignoring case. */
     fun isPicked(name: String) = selected.any { it.equals(name, ignoreCase = true) }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -179,6 +180,7 @@ internal fun TypeFilter(
     }
 }
 
+/** A dropdown that picks one of [options] (each a value and its label), showing [selectedLabel]. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun <T> FilterDropdown(

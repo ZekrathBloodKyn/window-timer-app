@@ -92,6 +92,10 @@ data class VisitWithPeople(
     @Embedded val visit: VisitRow,
     @Relation(parentColumn = "id", entityColumn = "visitId") val people: List<VisitPersonRow>
 ) {
+    /**
+     * The visit, under [jobName] (by default the name it was saved under; VisitStore passes the
+     * job's current name).
+     */
     fun toVisit(jobName: String = visit.jobName) = Visit(
         jobName, visit.arrivedAt, visit.departedAt,
         people.sortedBy { it.position }.map { VisitPerson(it.personId, it.name) },

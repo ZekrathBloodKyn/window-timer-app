@@ -9,14 +9,21 @@ import dev.wolsey.windowtimer.data.db.WindowType
 import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Window types. Its writes stamp the edit time, mark rows for sync, and finish even if the screen
+ * closes.
+ */
 object TypeStore {
 
+    /** Every type that isn't deleted, Standard first, updating by itself. */
     fun types(context: Context): Flow<List<WindowType>> =
         AppDatabase.get(context).windowTypeDao().observeAll()
 
+    /** Every type that isn't deleted, Standard first, read once. */
     suspend fun all(context: Context): List<WindowType> =
         AppDatabase.get(context).windowTypeDao().getAll()
 
+    /** The Standard type, or null before it's made. */
     suspend fun standard(context: Context): WindowType? =
         AppDatabase.get(context).windowTypeDao().findStandard()
 

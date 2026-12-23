@@ -10,8 +10,13 @@ import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/**
+ * Saved crews. Its writes stamp the edit time, mark rows for sync, and finish even if the screen
+ * closes.
+ */
 object SavedCrewStore {
 
+    /** Every saved crew that isn't deleted, by name, updating by itself. */
     fun crews(context: Context): Flow<List<SavedCrew>> =
         AppDatabase.get(context).savedCrewDao().observeAll().map { list -> list.map { it.toSavedCrew() } }
 
@@ -37,6 +42,7 @@ object SavedCrewStore {
         }
     }
 
+    /** Deletes a crew. The people in it aren't affected. */
     suspend fun delete(context: Context, id: String): Unit = outlivingCaller(context) {
         AppDatabase.get(context).savedCrewDao().markDeleted(id, EditClock.now())
     }

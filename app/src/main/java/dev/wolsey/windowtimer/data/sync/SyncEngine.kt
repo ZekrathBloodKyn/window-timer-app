@@ -24,6 +24,7 @@ class SyncEngine(
     /** Changes the server refused for good, and why, to show in Settings. */
     val refused = mutableListOf<String>()
 
+    /** One full sync: push, pull, then make sure the owner is the person linked to the account. */
     suspend fun run() {
         push()
         pull()
@@ -35,6 +36,10 @@ class SyncEngine(
     /** A dirty row, ready to send. */
     private class Pending(val id: String, val editedAt: Long, val json: JSONObject, val name: String?)
 
+    /**
+     * Sends every changed row, collection by collection in [SyncRules.COLLECTIONS] order (parents
+     * first), in batches.
+     */
     suspend fun push() {
         for (collection in SyncRules.COLLECTIONS) {
             dirty(collection).chunked(SyncRules.BATCH_SIZE).forEach { send(collection, it) }
@@ -169,6 +174,10 @@ class SyncEngine(
 
     // ---------------------------------------------------------------- pull
 
+    /**
+     * Pulls what changed on the server since each collection's cursor, page by page, and applies
+     * it.
+     */
     suspend fun pull() {
         for (collection in SyncRules.COLLECTIONS) {
             val start = SyncRules.firstPageFilter(dao.cursor(collection))

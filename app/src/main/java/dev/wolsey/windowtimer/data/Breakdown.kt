@@ -19,6 +19,7 @@ data class TypeCount(
 /** Reads and writes a list of [TypeCount] as the text stored in the `breakdown` columns. */
 object Breakdown {
 
+    /** Writes the counts as JSON, or "" when there are none. */
     fun encode(counts: List<TypeCount>): String {
         if (counts.isEmpty()) return ""
         val array = JSONArray()
@@ -34,6 +35,7 @@ object Breakdown {
         return array.toString()
     }
 
+    /** Reads counts written by [encode]. Text that can't be read gives no counts. */
     fun decode(text: String): List<TypeCount> {
         if (text.isBlank()) return emptyList()
         return try {
@@ -94,6 +96,8 @@ object Breakdown {
         }
     }
 
+    /** All the interior windows across types. */
     fun totalInterior(counts: List<TypeCount>) = counts.sumOf { it.interior }
+    /** All the exterior windows across types. */
     fun totalExterior(counts: List<TypeCount>) = counts.sumOf { it.exterior }
 }

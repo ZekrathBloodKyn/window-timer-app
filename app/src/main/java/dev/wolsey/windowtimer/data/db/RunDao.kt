@@ -32,16 +32,20 @@ interface RunDao {
     @Query("SELECT * FROM runs WHERE visitId = :visitId AND deleted = 0")
     suspend fun forVisit(visitId: String): List<RunWithCrew>
 
+    /** The run with this id and its crew, deleted or not. */
     @Transaction
     @Query("SELECT * FROM runs WHERE id = :id")
     suspend fun getById(id: String): RunWithCrew?
 
+    /** Adds a run's row; its crew goes in with [insertCrew]. */
     @Insert
     suspend fun insert(run: RunRow)
 
+    /** Adds several runs' rows at once, for the one-off import from the first versions. */
     @Insert
     suspend fun insertAll(runs: List<RunRow>)
 
+    /** Replaces a run's row. */
     @Update
     suspend fun update(run: RunRow)
 
@@ -49,9 +53,11 @@ interface RunDao {
     @Query("UPDATE runs SET deleted = 1, editedAt = :at, dirty = 1 WHERE id = :id")
     suspend fun markDeleted(id: String, at: Long)
 
+    /** Adds a run's crew rows. */
     @Insert
     suspend fun insertCrew(rows: List<RunCrewRow>)
 
+    /** Removes a run's crew rows, before saving its new crew. */
     @Query("DELETE FROM run_crew WHERE runId = :runId")
     suspend fun deleteCrew(runId: String)
 

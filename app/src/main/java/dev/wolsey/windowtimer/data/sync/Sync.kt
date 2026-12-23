@@ -91,6 +91,10 @@ object Sync {
 
     // ---------------------------------------------------------------- one sync
 
+    /**
+     * Runs one sync now, waiting for any sync already running to finish first, and says how it
+     * went. WorkManager calls this; so do tests.
+     */
     suspend fun runOnce(context: Context): Outcome = mutex.withLock {
         withContext(Dispatchers.IO) { syncLocked(context.applicationContext) }
     }

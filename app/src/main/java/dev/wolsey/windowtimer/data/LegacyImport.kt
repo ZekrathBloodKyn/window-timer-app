@@ -23,6 +23,7 @@ object LegacyImport {
     private const val FLAG_PREFS = "migration"
     private const val FLAG_KEY = "room_import_done"
 
+    /** Imports the old data unless it's been done before. Called each time the app starts. */
     suspend fun runIfNeeded(context: Context) = withContext(Dispatchers.IO) {
         val flags = context.getSharedPreferences(FLAG_PREFS, Context.MODE_PRIVATE)
         if (flags.getBoolean(FLAG_KEY, false)) return@withContext

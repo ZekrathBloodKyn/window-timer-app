@@ -52,6 +52,7 @@ class CrewEditState {
     val ends = mutableStateMapOf<String, Long>()                 // departure, ms after the run's start
     val aways = mutableStateMapOf<String, List<Gap>>()           // times they stepped away and came back
 
+    /** The selected people, in the order they were picked. */
     fun crewPeople(): List<Person> = selected.mapNotNull { id -> choices.firstOrNull { it.id == id } }
 
     /** Each selected person with the windows they did and when they worked. */
@@ -65,6 +66,10 @@ class CrewEditState {
         )
     }
 
+    /**
+     * Changes who's selected. Someone added starts with a Standard row; someone taken off loses
+     * their counts and times.
+     */
     fun setSelected(next: List<String>, standard: WindowType?) {
         val default = listOfNotNull(standard?.let { CountRow(it.id, it.name) })
         next.filter { it !in selected }.forEach { rows[it] = default }
@@ -272,6 +277,7 @@ private fun AwayRows(
     onChange: (List<Gap>) -> Unit
 ) {
     val format = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
+    /** The clock time [offset] after the run started. */
     fun clock(offset: Long) = format.format(Date(runStartMs + offset))
 
     // Which gap is being picked (-1 for a new one), and the "left" time once it's chosen.

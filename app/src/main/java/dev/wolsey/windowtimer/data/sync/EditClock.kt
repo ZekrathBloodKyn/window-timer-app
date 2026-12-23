@@ -10,5 +10,6 @@ object EditClock {
     @Volatile
     var offsetMs: Long = 0L
 
+    /** The time now, in server time. */
     fun now(): Long = System.currentTimeMillis() + offsetMs
 }

@@ -24,9 +24,11 @@ data class IntervalPlan(
     }
 }
 
+/** Saves and loads how the alerts are spaced, kept on this phone only. */
 object IntervalSettings {
     private const val PREFS = "intervals"
 
+    /** The saved spacing, or the defaults; counts out of range are brought back in. */
     fun load(context: Context): IntervalPlan {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val d = IntervalPlan()
@@ -44,6 +46,7 @@ object IntervalSettings {
         )
     }
 
+    /** Saves the spacing. */
     fun save(context: Context, plan: IntervalPlan) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putInt("count", plan.count)
@@ -57,6 +60,9 @@ object IntervalSettings {
     }
 }
 
+/**
+ * Which part of the job an alert belongs to: the whole job, or only its interior or exterior work.
+ */
 enum class IntervalGroup { ALL, INTERIOR, EXTERIOR }
 
 /**
@@ -84,6 +90,7 @@ fun buildMarks(totalMs: Long, interiorMs: Long, plan: IntervalPlan): List<Mark> 
         return segment(0L, totalMs, plan.count, IntervalGroup.ALL, "")
     }
 
+    /** One stretch of the job with its own evenly spaced alerts. */
     class Part(val group: IntervalGroup, val ms: Long, val count: Int, val prefix: String)
 
     val parts = buildList {

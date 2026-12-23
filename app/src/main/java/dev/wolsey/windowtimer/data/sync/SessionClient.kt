@@ -40,6 +40,7 @@ class SessionClient(val api: PocketBase) {
         }
     }
 
+    /** The timer with this id, or null if the server doesn't have it. */
     fun get(id: String): SharedSession? = api.get(COLLECTION, id)?.let { SharedSession.fromJson(it) }
 
     /**

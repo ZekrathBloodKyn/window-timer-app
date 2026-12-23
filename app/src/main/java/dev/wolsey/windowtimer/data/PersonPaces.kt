@@ -11,6 +11,7 @@ data class TypePace(val interior: Int?, val exterior: Int?)
 /** Reads and writes a person's per-type paces as the text stored in `Person.typePaces`. */
 object TypePaces {
 
+    /** Writes the paces that are set as JSON keyed by window type id, or "" when none are. */
     fun encode(paces: Map<String, TypePace>): String {
         val set = paces.filter { it.value.interior != null || it.value.exterior != null }
         if (set.isEmpty()) return ""
@@ -24,6 +25,7 @@ object TypePaces {
         return json.toString()
     }
 
+    /** Reads paces written by [encode]. Text that can't be read gives none. */
     fun decode(text: String): Map<String, TypePace> {
         if (text.isBlank()) return emptyMap()
         return try {
@@ -41,6 +43,7 @@ object TypePaces {
     }
 }
 
+/** This person's own paces for other window types, by type id. */
 fun Person.typePaceMap(): Map<String, TypePace> = TypePaces.decode(typePaces)
 
 /**

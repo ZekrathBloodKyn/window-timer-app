@@ -57,6 +57,7 @@ fun FinishFlow(
         Crew.split(planned, who, if (availability.isEmpty()) emptyMap() else present)
     }
 
+    /** Records the run with each person's counts ([perPerson], in crew order) and their times. */
     fun finish(perPerson: List<List<TypeCount>>) {
         val members = who.mapIndexed { p, person ->
             val a = availability[person.id]

@@ -39,6 +39,7 @@ data class RouteUiState(
     val shownAvailable: List<Job> = emptyList(),
     val withoutAddress: List<Job> = emptyList()
 ) {
+    /** Where [address] is on the map, if it's been found or set. */
     fun placeFor(address: String): GeoPlace? = places.firstOrNull { it.address == GeoStore.key(address) }
 
     /** A spot you set yourself is what Maps navigates to, not the address text. */

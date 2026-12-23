@@ -12,8 +12,16 @@ import dev.wolsey.windowtimer.data.sync.Auth
 data class PaceRules(val auth: Auth?) {
     val canEditTypePaces: Boolean get() = auth == null || auth.isAdmin
 
+    /**
+     * Whether [person]'s paces can be changed here: by anyone off the server, an admin, or the
+     * person themselves.
+     */
     fun canEditPaces(person: Person): Boolean =
         auth == null || auth.isAdmin || (person.userId != null && person.userId == auth.userId)
 
+    /**
+     * Whether [person] can be deleted here: by anyone off the server or an admin; anyone else only
+     * people with no account.
+     */
     fun canDelete(person: Person): Boolean = auth == null || auth.isAdmin || person.userId == null
 }

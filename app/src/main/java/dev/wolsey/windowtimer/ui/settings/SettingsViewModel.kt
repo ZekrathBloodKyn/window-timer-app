@@ -102,21 +102,25 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
             SettingsUiState(plan = plan.value, alerts = alerts.value)
         )
 
+    /** Saves the shop's address as it's typed. */
     fun onShopAddressChange(text: String) {
         shopAddress = text.take(120)
         ShopSettings.save(app, shopAddress)
     }
 
+    /** Saves the OpenRouteService key as it's typed. */
     fun onApiKeyChange(text: String) {
         apiKey = text.trim().take(200)
         RoutingSettings.saveApiKey(app, apiKey)
     }
 
+    /** Saves the alert spacing. */
     fun setPlan(next: IntervalPlan) {
         plan.value = next
         IntervalSettings.save(app, next)
     }
 
+    /** Saves one alert's sound settings. */
     fun setAlert(index: Int, config: AlertConfig) {
         alerts.update { list -> list.toMutableList().also { it[index] = config } }
         AlertSettings.save(app, index, config)
@@ -174,10 +178,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Deletes a window type. Standard can't be deleted. */
     fun deleteType(type: WindowType) {
         viewModelScope.launch { TypeStore.delete(app, type) }
     }
 
+    /** Deletes a person. The owner can't be deleted; history keeps their name. */
     fun deletePerson(person: Person) {
         viewModelScope.launch { PersonStore.delete(app, person) }
     }
@@ -190,6 +196,10 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     )
         private set
 
+    /**
+     * Updates the sign-in form. When already signed in, changed addresses are saved straight away
+     * if every one is usable.
+     */
     fun onSignInFormChange(form: SignInForm) {
         val addressesChanged = form.addresses != signInForm.addresses
         signInForm = form
@@ -202,6 +212,7 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Signs in with what's in the form. The password is cleared either way. */
     fun signIn() {
         val form = signInForm
         signInForm = form.copy(busy = true, error = null)
@@ -212,12 +223,15 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Signs out. The data stays on the phone. */
     fun signOut() {
         viewModelScope.launch { Sync.signOut(app) }
     }
 
+    /** Asks for a sync now. */
     fun syncNow() = Sync.requestNow(app)
 
+    /** Deletes a saved crew. */
     fun deleteCrew(crew: SavedCrew) {
         viewModelScope.launch { SavedCrewStore.delete(app, crew.id) }
     }

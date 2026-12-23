@@ -22,14 +22,17 @@ class NameCheckedEditor<T>(
     private val _state = MutableStateFlow<Editing<T>?>(null)
     val state: StateFlow<Editing<T>?> = _state.asStateFlow()
 
+    /** Opens the dialog to add a new one. */
     fun add() {
         _state.value = Editing(null)
     }
 
+    /** Opens the dialog to edit [item]. */
     fun edit(item: T) {
         _state.value = Editing(item)
     }
 
+    /** Closes the dialog without saving. */
     fun close() {
         _state.value = null
     }
@@ -37,6 +40,7 @@ class NameCheckedEditor<T>(
     /** The name was changed, so a refusal about it no longer applies. */
     fun nameChanged() = _state.update { it?.copy(nameTaken = false) }
 
+    /** Saves [item]. Closes the dialog, or keeps it open showing that the name is taken. */
     fun save(item: T) {
         scope.launch {
             if (save.invoke(item)) close() else _state.update { it?.copy(nameTaken = true) }

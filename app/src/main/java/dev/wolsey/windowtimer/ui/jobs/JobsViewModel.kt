@@ -45,23 +45,28 @@ class JobsViewModel(
             jobsUiState(jobs, notes, types, query, editing?.first, editing?.second)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JobsUiState())
 
+    /** Filters the list by what's typed, kept to 40 characters. */
     fun onSearchChange(text: String) {
         search = text.take(40)
         handle[KEY_SEARCH] = search
     }
 
+    /** Adds a note, or a reminder if [isReminder], to [job]. */
     fun addNote(job: Job, text: String, isReminder: Boolean) {
         viewModelScope.launch { JobNoteStore.add(app, job.id, text, isReminder) }
     }
 
+    /** Deletes a note. */
     fun deleteNote(note: JobNote) {
         viewModelScope.launch { JobNoteStore.delete(app, note) }
     }
 
+    /** Opens the editor for [job]. */
     fun startEdit(job: Job) {
         edit.value = job to null
     }
 
+    /** Closes the editor without saving. */
     fun cancelEdit() {
         edit.value = null
     }
@@ -84,10 +89,14 @@ class JobsViewModel(
         }
     }
 
+    /** Deletes a job and its notes. Its runs stay in History. */
     fun delete(job: Job) {
         viewModelScope.launch { JobStore.delete(app, job) }
     }
 
+    /**
+     * Makes a construction job a standard one: Construction windows in its counts become Standard.
+     */
     fun convertToStandard(job: Job) {
         viewModelScope.launch { JobStore.convertToStandard(app, job) }
     }

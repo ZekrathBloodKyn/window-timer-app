@@ -386,8 +386,8 @@ phone, alerts sounding together) is in [the two-device check](device-check.md).
 
 - **Branches:** work goes straight to `master`, apart from larger pieces of work agreed to
   have their own branch.
-- **Comments** explain what something is for and why, in plain words; a KDoc on every class
-  and function that isn't obvious from its name.
+- **Comments** explain what something is for and why, in plain words. Every class, object
+  and function that isn't private has a KDoc, as do DAO queries; keep it that way.
 - **User-facing text** is plain and short, says what happened and what to do, and uses
   "you".
 - **Never hard-delete** from shared tables, never edit `app/schemas/*.json` by hand, and

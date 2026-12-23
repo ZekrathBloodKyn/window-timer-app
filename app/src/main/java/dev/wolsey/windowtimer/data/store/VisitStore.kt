@@ -16,6 +16,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
+/**
+ * Visits: marking arrival and departure, sweeping, and edits from History. Its writes stamp the
+ * edit time, mark rows for sync, and finish even if the screen closes.
+ */
 object VisitStore {
 
     /**

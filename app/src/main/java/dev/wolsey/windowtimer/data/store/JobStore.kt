@@ -11,6 +11,11 @@ import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+/**
+ * Saved jobs: saving, renaming, linking, converting and deleting. Saving a job links the runs and
+ * visits saved under its name, and renaming keeps them. Its writes stamp the edit time, mark rows
+ * for sync, and finish even if the screen closes.
+ */
 object JobStore {
 
     /** Every saved job, most recently saved first. Updates by itself when jobs change. */

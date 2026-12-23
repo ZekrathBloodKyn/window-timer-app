@@ -14,6 +14,7 @@ sealed interface HistoryEntry {
     val jobName: String
     val sortTime: Long
 
+    /** A run, with its visit if it was that visit's only run. */
     data class RunEntry(val run: Run, val visit: Visit?) : HistoryEntry {
         override val jobName: String get() = run.jobName
         override val sortTime: Long get() = run.startedAt
@@ -32,6 +33,7 @@ sealed interface HistoryEntry {
         override val sortTime: Long get() = visit.arrivedAt
     }
 
+    /** A visit with no runs. */
     data class VisitEntry(val visit: Visit) : HistoryEntry {
         override val jobName: String get() = visit.jobName
         override val sortTime: Long get() = visit.arrivedAt
@@ -77,6 +79,7 @@ fun HistoryEntry.narrowed(
     personId: String?,
     ownerId: String
 ): HistoryEntry? {
+    /** Whether this run passes the window type and person filters. */
     fun Run.matches() = matchesTypes(typeIds, standard) && matchesPerson(personId, ownerId)
     return when (this) {
         is HistoryEntry.MultiRunVisitEntry -> allRuns.filter { it.matches() }

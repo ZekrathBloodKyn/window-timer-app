@@ -16,6 +16,7 @@ object GeoStore {
     fun key(address: String): String =
         address.trim().lowercase().replace(Regex("\\s+"), " ")
 
+    /** Every place found or set so far, updating by itself. */
     fun places(context: Context): Flow<List<GeoPlace>> =
         AppDatabase.get(context).geoPlaceDao().observeAll()
 
