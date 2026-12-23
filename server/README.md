@@ -176,6 +176,8 @@ There are two kinds of account:
 
 - **Crew accounts** are users with a role: `admin` or `member`. In the dashboard, open
   **users → New record**, enter the email and a password, and pick the role.
+  The server sends no email: there's no mail set up, so the login alert PocketBase would
+  send on a sign-in from a new device is off. To reset a password, edit the user here.
 
 To link a crew account to their person (so they can set their own paces), an admin sets the
 person's **user** field in the **people** collection. Each account links to one person.

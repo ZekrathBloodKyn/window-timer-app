@@ -140,6 +140,11 @@ def main():
     alice, alice_id = sign_in("alice@test.local", PASSWORD)
     bob, bob_id = sign_in("bob@test.local", PASSWORD)
 
+    print("\n-- accounts")
+    status, body = call("GET", "/api/collections/users", token=root)
+    check("no login alert emails (the server has no mail set up)",
+          status == 200 and body.get("authAlert", {}).get("enabled") is False, body.get("authAlert"))
+
     print("\n-- time")
     status, body = call("GET", "/api/time")
     check("/api/time returns server time in ms", status == 200 and abs(body["now"] - now()) < 5000, body)
