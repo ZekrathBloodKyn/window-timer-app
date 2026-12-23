@@ -16,7 +16,6 @@ import dev.wolsey.windowtimer.data.sync.EditClock
 import dev.wolsey.windowtimer.data.sync.SessionClient
 import dev.wolsey.windowtimer.data.sync.Sync
 import dev.wolsey.windowtimer.data.sync.SyncAccount
-import dev.wolsey.windowtimer.timer.SessionAction
 import dev.wolsey.windowtimer.timer.SessionClock
 import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.SessionStatus
@@ -96,6 +95,7 @@ class TwoDeviceTest {
         step("6. A member's discard only leaves; the starter's cancels") {
             val id = startShared(discardJob, me)
             awaitCrew(2, "the member joining")
+            seenYou()
             awaitCrew(1, "the member leaving")
             assertTrue("The timer kept going after the member left", TimerService.running)
             assertEquals(SessionStatus.RUNNING, serverCopy(id)?.status)
@@ -107,6 +107,7 @@ class TwoDeviceTest {
         step("7. The member starts the same job offline, joins, then keeps separate") {
             val id = startShared(offlineJob, me)
             awaitCrew(2, "the member joining automatically", LONG_MS)
+            seenYou()
             awaitCrew(1, "the member keeping separate", LONG_MS)
             finish(ADMIN_ACTUAL_MS)
             assertEquals(id, awaitRun(id).id)
@@ -136,12 +137,13 @@ class TwoDeviceTest {
         }.let { id ->
             step("2. Pause here") {
                 service(TimerService.ACTION_PAUSE)
-                await("this phone to pause") { TimerService.paused }
             }
             step("3. The admin's resume reaches this phone") {
-                // The admin resumes only once the pause has reached it, so this also shows the
-                // pause got there: the server may be running again before this phone looks.
-                await("this phone to resume") { !TimerService.paused }
+                // The admin resumes as soon as the pause reaches it, which can be before this
+                // phone looks: the time paused on the shared timer shows both happened.
+                await("this phone to pause and resume") {
+                    !TimerService.paused && current().status == SessionStatus.RUNNING && current().pausedTotalMs > 0
+                }
                 assertEquals(SessionStatus.RUNNING, serverCopy(id)?.status)
             }
             step("4. The admin's new estimate reaches this phone") {
@@ -159,6 +161,7 @@ class TwoDeviceTest {
         step("6. Discard here: this phone only leaves") {
             val offer = awaitOffer(discardJob)
             join(offer, me)
+            awaitSeen()
             service(TimerService.ACTION_CANCEL)
             await("the timer to stop here") { !TimerService.running }
             await("the admin to cancel it", LONG_MS) { serverCopy(offer.id)?.status == SessionStatus.CANCELLED }
@@ -179,6 +182,7 @@ class TwoDeviceTest {
                 SessionLink.sharing.value.let { it.autoJoined && it.session?.id == offer.id }
             }
             assertTrue("Not on the crew", me.id in current().inputs.crewIds)
+            awaitSeen()
             service(TimerService.ACTION_SEPARATE)
             await("this phone's timer to be its own") { SessionLink.sharing.value.mode == SessionLink.Mode.OFF }
             assertTrue("Keeping separate stopped the timer", TimerService.running)
@@ -241,6 +245,22 @@ class TwoDeviceTest {
         return AppDatabase.get(context).personDao().findOwner()!!
     }
 
+    /**
+     * Tells the member this phone has seen them on the crew, with a new estimate, so they
+     * don't leave before then: they'd be on it too briefly to be sure of seeing.
+     */
+    private suspend fun seenYou() {
+        service(TimerService.ACTION_RETIME) {
+            putExtra(TimerService.EXTRA_TOTAL_MS, SEEN_MS)
+            putExtra(TimerService.EXTRA_INTERIOR_MS, SEEN_MS / 3)
+        }
+        val id = current().id
+        await("the server to have the new estimate") { serverCopy(id)?.totalMs == SEEN_MS }
+    }
+
+    /** Waits for the admin's [seenYou]. */
+    private suspend fun awaitSeen() = await("the admin to see this phone on the crew", LONG_MS) { TimerService.totalMs == SEEN_MS }
+
     /** Starts a timer for [job], puts this phone's person on its crew, and waits for it to be on the server. */
     private suspend fun startShared(job: String, me: Person): String {
         start(job)
@@ -248,7 +268,7 @@ class TwoDeviceTest {
             SessionLink.sharing.value.let { it.mode == SessionLink.Mode.SHARED && it.session?.uploaded == true }
         }
         // As the Timer screen does with the crew picked on it.
-        SessionLink.act(context, SessionAction.Inputs(current().inputs.copy(crewIds = listOf(me.id))))
+        SessionLink.shareStartInputs(context, current().inputs.copy(crewIds = listOf(me.id)))
         val id = current().id
         await("the crew to reach the server") { serverCopy(id)?.inputs?.crewIds == listOf(me.id) }
         return id
@@ -340,6 +360,7 @@ class TwoDeviceTest {
     private companion object {
         const val TAG = "TwoDeviceTest"
         const val ESTIMATE_MS = 3_600_000L
+        const val SEEN_MS = 4_500_000L
         const val RETIMED_MS = 5_400_000L
         const val MEMBER_ACTUAL_MS = 1_800_000L
         const val ADMIN_ACTUAL_MS = 900_000L

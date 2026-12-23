@@ -156,6 +156,7 @@ class SharedTimerTest {
         val actions = listOf(
             SessionAction.Pause(5L), SessionAction.Resume(9L), SessionAction.Retime(100L, 40L),
             SessionAction.Inputs(SessionInputs("", listOf("a", "b"), "a:0::::1:", "b", "Oak")),
+            SessionAction.Inputs(SessionInputs("", listOf("a", "b"), "a:0::::1:", "b", "Oak"), SessionInputs(crewIds = listOf("a"))),
             SessionAction.Finish, SessionAction.Cancel,
             SessionAction.Join("me", 7L, listOf(Gap(1L, 2L))), SessionAction.Leave("me")
         )
@@ -191,5 +192,77 @@ class SharedTimerTest {
             listOf(SessionAction.Inputs(after), SessionAction.Join("kim", 1L, emptyList()), SessionAction.Pause(3L)),
             queued.map { it.rewritten(people, types) }
         )
+    }
+
+    // ---------------------------------------------------------------- two phones at once
+
+    private val counts = Breakdown.encode(listOf(TypeCount("std", "Standard", 10, 5)))
+    private val moreCounts = Breakdown.encode(listOf(TypeCount("std", "Standard", 12, 5)))
+
+    @Test
+    fun countsChangedWhileSomeoneJoinsKeepTheirJoin() {
+        val before = SessionInputs(breakdown = counts, crewIds = listOf("sam"))
+        // Kim joined on the server; this phone changed the counts from what it had before.
+        val joined = SessionMerge.join(session().copy(inputs = before), "kim", start + minute, emptyList())!!
+        val change = SessionAction.Inputs(before.copy(breakdown = moreCounts), before)
+        val after = change.applyTo(joined)!!.inputs
+        assertEquals(listOf("sam", "kim"), after.crewIds)
+        assertEquals(moreCounts, after.breakdown)
+        assertEquals(minute, AvailabilityCodec.decode(after.availability).getValue("kim").startMs)
+    }
+
+    @Test
+    fun crewPickedWhileSomeoneJoinsKeepsBoth() {
+        val before = SessionInputs(crewIds = listOf("sam", "lee"))
+        val joined = session().copy(inputs = before.copy(crewIds = listOf("sam", "lee", "kim")))
+        // This phone added Pat and took Lee off, not knowing Kim had joined.
+        val change = SessionAction.Inputs(before.copy(crewIds = listOf("sam", "pat")), before)
+        assertEquals(listOf("sam", "kim", "pat"), change.applyTo(joined)!!.inputs.crewIds)
+    }
+
+    @Test
+    fun someoneLeavingWhileTheCountsChangeStaysOff() {
+        val before = SessionInputs(breakdown = counts, crewIds = listOf("sam", "kim"), availability = "kim:60000::::0:", unknownIds = "kim")
+        val left = SessionMerge.leave(session().copy(inputs = before), "kim")!!
+        val after = SessionAction.Inputs(before.copy(breakdown = moreCounts), before).applyTo(left)!!.inputs
+        assertEquals(listOf("sam"), after.crewIds)
+        assertEquals("", after.availability)
+        assertEquals("", after.unknownIds)
+        assertEquals(moreCounts, after.breakdown)
+    }
+
+    @Test
+    fun onlyTheTimesChangedHereReplaceTheServers() {
+        val before = SessionInputs(crewIds = listOf("sam", "kim"), availability = "sam:0::::0:;kim:60000::::0:")
+        val elsewhere = session().copy(inputs = before.copy(availability = "sam:0::::0:;kim:120000::::0:"))
+        val change = SessionAction.Inputs(before.copy(availability = "sam:300000::::0:;kim:60000::::0:"), before)
+        val times = AvailabilityCodec.decode(change.applyTo(elsewhere)!!.inputs.availability)
+        assertEquals("Changed here", 5 * minute, times.getValue("sam").startMs)
+        assertEquals("Changed on the other phone", 2 * minute, times.getValue("kim").startMs)
+    }
+
+    @Test
+    fun aChangeAlreadyOnTheServerIsNotSentAgain() {
+        val before = SessionInputs(crewIds = listOf("sam"))
+        val mine = before.copy(crewIds = listOf("sam", "kim"))
+        assertNull(SessionAction.Inputs(mine, before).applyTo(session().copy(inputs = mine)))
+    }
+
+    @Test
+    fun changesQueuedOneAfterAnotherGoAsOne() {
+        val first = SessionInputs(breakdown = counts, crewIds = listOf("sam"))
+        val second = first.copy(crewIds = listOf("sam", "pat"))
+        val third = second.copy(breakdown = moreCounts)
+        val both = SessionAction.Inputs(second, first).then(SessionAction.Inputs(third, second))
+        val joined = session().copy(inputs = first.copy(crewIds = listOf("sam", "kim")))
+        val after = both.applyTo(joined)!!.inputs
+        assertEquals(listOf("sam", "kim", "pat"), after.crewIds)
+        assertEquals(moreCounts, after.breakdown)
+    }
+
+    @Test
+    fun aChangeQueuedByAnOlderVersionStillReplacesEverything() {
+        val all = SessionInputs(crewIds = listOf("pat"))
+        assertEquals(all, SessionAction.Inputs(all).applyTo(session(crew = listOf("sam", "kim")))!!.inputs)
     }
 }

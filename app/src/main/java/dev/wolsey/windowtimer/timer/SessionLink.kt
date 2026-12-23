@@ -100,6 +100,8 @@ object SessionLink {
     private var joinedAt = 0L
     /** Set after "Keep separate": the run stays on this phone. */
     private var localOnly = false
+    /** What a run begun on this phone started with, until the screen adds its inputs. */
+    private var begunWith: SessionInputs? = null
 
     private var listener: Listener? = null
     private var loop: Job? = null
@@ -113,9 +115,20 @@ object SessionLink {
         synchronized(lock) {
             reset()
             session = local
+            begunWith = local.inputs
             save(context)
         }
         attach(context, listener)
+    }
+
+    /**
+     * The crew, times and so on entered on the Timer screen that started the run: added to
+     * what it began with, keeping anyone who has joined since. Once, and only for a run begun
+     * on this phone.
+     */
+    fun shareStartInputs(context: Context, inputs: SessionInputs) {
+        val base = synchronized(lock) { begunWith.also { begunWith = null } } ?: return
+        act(context, SessionAction.Inputs(inputs, base))
     }
 
     /** This phone joins [shared], a timer already running, as its own person. */
@@ -150,10 +163,15 @@ object SessionLink {
             // Not uploaded yet: it's part of what gets uploaded. Queued too, as an action is
             // a no-op on a copy that already has it, and needed on one that doesn't.
             if (!s.uploaded) session = action.applyTo(s) ?: s
-            // Only the latest estimate and inputs matter.
+            // Only the latest estimate matters. Changes to the inputs go as one, where the
+            // first one was.
             if (action is SessionAction.Retime) pending.removeAll { it is SessionAction.Retime }
-            if (action is SessionAction.Inputs) pending.removeAll { it is SessionAction.Inputs }
-            pending += action
+            val earlier = pending.indexOfFirst { it is SessionAction.Inputs }
+            if (action is SessionAction.Inputs && earlier >= 0) {
+                pending[earlier] = (pending[earlier] as SessionAction.Inputs).then(action)
+            } else {
+                pending += action
+            }
             save(context)
             publish()
             // What a newly opened screen picks up must include this phone's own changes.
@@ -205,9 +223,9 @@ object SessionLink {
             pending += queued
             save(context)
             publish()
-            view().inputs.takeIf { s.uploaded && !localOnly && it != before }
+            view().inputs.takeIf { s.uploaded && !localOnly && it != before }?.let { SessionAction.Inputs(it, before) }
         }
-        if (fix != null) act(context, SessionAction.Inputs(fix))
+        if (fix != null) act(context, fix)
         synchronized(lock) { session?.let { _remote.value = view() } }
     }
 
@@ -574,6 +592,7 @@ object SessionLink {
         ownTimer = null
         joinedAt = 0L
         localOnly = false
+        begunWith = null
     }
 
     private fun save(context: Context) {

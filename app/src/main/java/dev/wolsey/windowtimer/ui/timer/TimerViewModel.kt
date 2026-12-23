@@ -139,6 +139,9 @@ class TimerViewModel(
 
     /** Crew timers running on the server that this phone could join, while it isn't timing. */
     private val _joinable = MutableStateFlow<List<JoinOffer>>(emptyList())
+
+    /** This screen just started a run: its crew and times go to the shared timer once it's going. */
+    private var startedHere = false
     val joinable: StateFlow<List<JoinOffer>> = _joinable
 
     init {
@@ -213,7 +216,9 @@ class TimerViewModel(
         interrupted.value = null
         _joinable.value = emptyList()
         RunInputs.save(app, inputs.run)
-        SessionLink.act(app, SessionAction.Inputs(inputs.run.toSession()))
+        // Only for a run this screen started: one joined, or started elsewhere, keeps its own.
+        if (startedHere) SessionLink.shareStartInputs(app, inputs.run.toSession())
+        startedHere = false
         retimeFromAvailability()
     }
 
@@ -366,6 +371,7 @@ class TimerViewModel(
         val frozen = s.presence.mapValues { it.value.resolve(startNow) }
         updateRun { it.copy(availability = AvailabilityCodec.encode(frozen)) }
 
+        startedHere = true
         ContextCompat.startForegroundService(
             app,
             serviceIntent(TimerService.ACTION_START)
@@ -498,7 +504,7 @@ class TimerViewModel(
         if (TimerService.running) {
             RunInputs.save(app, new.run)
             if (share && new.run.toSession() != before.toSession()) {
-                SessionLink.act(app, SessionAction.Inputs(new.run.toSession()))
+                SessionLink.act(app, SessionAction.Inputs(new.run.toSession(), before.toSession()))
             }
         }
     }

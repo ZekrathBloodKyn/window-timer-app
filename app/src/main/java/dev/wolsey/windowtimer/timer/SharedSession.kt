@@ -201,9 +201,25 @@ sealed interface SessionAction {
             else s.copy(totalMs = totalMs, interiorMs = interiorMs)
     }
 
-    data class Inputs(val inputs: SessionInputs) : SessionAction {
-        override fun applyTo(s: SharedSession) =
-            if (s.status.ended || s.inputs == inputs) null else s.copy(inputs = inputs)
+    /**
+     * What was entered for the run changed on this phone, from [base] (what this phone had
+     * when it was changed) to [inputs]. Only the differences are applied, so whatever another
+     * phone changed meanwhile (someone joining or leaving, other counts) is kept, including
+     * when this is sent again after a conflict. Without [base] (queued by an older version),
+     * [inputs] replaces everything.
+     */
+    data class Inputs(val inputs: SessionInputs, val base: SessionInputs? = null) : SessionAction {
+        override fun applyTo(s: SharedSession): SharedSession? {
+            if (s.status.ended) return null
+            val merged = onto(s.inputs)
+            return if (merged == s.inputs) null else s.copy(inputs = merged)
+        }
+
+        /** This change made to [latest]. */
+        fun onto(latest: SessionInputs): SessionInputs = base?.let { SessionMerge.inputs(it, inputs, latest) } ?: inputs
+
+        /** This change and then [later] as one, for sending once. */
+        fun then(later: Inputs): Inputs = Inputs(later.onto(inputs), base)
     }
 
     data object Finish : SessionAction {
@@ -228,7 +244,7 @@ sealed interface SessionAction {
 
     /** The same action after sync merged people or window types (see [SessionInputs.rewritten]). */
     fun rewritten(people: Map<String, String>, types: Map<String, String>): SessionAction = when (this) {
-        is Inputs -> Inputs(inputs.rewritten(people, types))
+        is Inputs -> Inputs(inputs.rewritten(people, types), base?.rewritten(people, types))
         is Join -> copy(personId = people[personId] ?: personId)
         is Leave -> Leave(people[personId] ?: personId)
         else -> this
@@ -238,10 +254,8 @@ sealed interface SessionAction {
         is Pause -> JSONObject().put("a", "pause").put("at", at)
         is Resume -> JSONObject().put("a", "resume").put("at", at)
         is Retime -> JSONObject().put("a", "retime").put("total", totalMs).put("interior", interiorMs)
-        is Inputs -> JSONObject().put("a", "inputs").put("inputs", JSONObject()
-            .put("breakdown", inputs.breakdown).put("crew", JSONArray(inputs.crewIds))
-            .put("availability", inputs.availability).put("unknown", inputs.unknownIds)
-            .put("address", inputs.address))
+        is Inputs -> JSONObject().put("a", "inputs").put("inputs", encodeInputs(inputs))
+            .apply { base?.let { put("base", encodeInputs(it)) } }
         Finish -> JSONObject().put("a", "finish")
         Cancel -> JSONObject().put("a", "cancel")
         is Join -> JSONObject().put("a", "join").put("person", personId).put("at", startedAtServer)
@@ -254,11 +268,7 @@ sealed interface SessionAction {
             "pause" -> Pause(o.getLong("at"))
             "resume" -> Resume(o.getLong("at"))
             "retime" -> Retime(o.getLong("total"), o.getLong("interior"))
-            "inputs" -> o.getJSONObject("inputs").let { i ->
-                val crew = i.getJSONArray("crew")
-                Inputs(SessionInputs(i.getString("breakdown"), (0 until crew.length()).map { crew.getString(it) },
-                    i.getString("availability"), i.getString("unknown"), i.optString("address")))
-            }
+            "inputs" -> Inputs(decodeInputs(o.getJSONObject("inputs")), o.optJSONObject("base")?.let(::decodeInputs))
             "finish" -> Finish
             "cancel" -> Cancel
             "join" -> o.getJSONArray("away").let { a ->
@@ -268,11 +278,56 @@ sealed interface SessionAction {
             "leave" -> Leave(o.getString("person"))
             else -> null
         }
+
+        private fun encodeInputs(i: SessionInputs) = JSONObject()
+            .put("breakdown", i.breakdown).put("crew", JSONArray(i.crewIds))
+            .put("availability", i.availability).put("unknown", i.unknownIds)
+            .put("address", i.address)
+
+        private fun decodeInputs(i: JSONObject): SessionInputs {
+            val crew = i.getJSONArray("crew")
+            return SessionInputs(i.getString("breakdown"), (0 until crew.length()).map { crew.getString(it) },
+                i.getString("availability"), i.getString("unknown"), i.optString("address"))
+        }
     }
 }
 
 /** Joining a timer that was started without this phone, and leaving it again. */
 object SessionMerge {
+
+    /**
+     * The change from [base] to [mine], made to [latest] (which other phones may have changed
+     * since [base]): people added or taken off the crew, the times of the people whose times
+     * changed, who has "times unknown" on, and the counts and address if they changed here.
+     * Everything else stays as in [latest].
+     */
+    fun inputs(base: SessionInputs, mine: SessionInputs, latest: SessionInputs): SessionInputs {
+        val crew = sets(base.crewIds, mine.crewIds, latest.crewIds)
+        val left = (base.crewIds - mine.crewIds.toSet()) + (base.crewIds - latest.crewIds.toSet())
+        val b = AvailabilityCodec.decode(base.availability)
+        val m = AvailabilityCodec.decode(mine.availability)
+        val l = AvailabilityCodec.decode(latest.availability)
+        val times = (l.keys + m.keys + b.keys).mapNotNull { id ->
+            val t = if (m[id] != b[id]) m[id] else l[id]
+            if (t == null || id in left && id !in crew) null else id to t
+        }.toMap()
+        return SessionInputs(
+            breakdown = if (mine.breakdown != base.breakdown) mine.breakdown else latest.breakdown,
+            crewIds = crew,
+            availability = AvailabilityCodec.encode(times),
+            unknownIds = sets(base.unknownIds.ids(), mine.unknownIds.ids(), latest.unknownIds.ids()).joinToString(","),
+            address = if (mine.address != base.address) mine.address else latest.address
+        )
+    }
+
+    /** [latest] with what was added to and taken from [base] in [mine], in [latest]'s order. */
+    private fun sets(base: List<String>, mine: List<String>, latest: List<String>): List<String> {
+        val removed = base.toSet() - mine.toSet()
+        val added = mine.filter { it !in base }
+        return (latest.filter { it !in removed } + added).distinct()
+    }
+
+    private fun String.ids() = split(',').filter { it.isNotEmpty() }
 
     /**
      * [personId] joins [s]'s crew, having started their own timer at [startedAtServer] and
