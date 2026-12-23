@@ -13,6 +13,10 @@ object Ids {
     private const val CHARS = LETTERS + "0123456789"
     private val random = SecureRandom()
 
+    /**
+     * A new random id. Made on the phone, so a record can be created offline and keeps its id on
+     * the server.
+     */
     fun new(): String = buildString(LENGTH) {
         append(LETTERS[random.nextInt(LETTERS.length)])
         repeat(LENGTH - 1) { append(CHARS[random.nextInt(CHARS.length)]) }
@@ -27,5 +31,6 @@ object Ids {
      */
     fun standIn(rowId: Long): String = "~$rowId"
 
+    /** Whether [id] is a stand-in made by [standIn], which matches no person. */
     fun isStandIn(id: String): Boolean = id.startsWith("~")
 }

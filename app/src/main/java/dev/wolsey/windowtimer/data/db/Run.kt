@@ -143,6 +143,10 @@ data class RunWithCrew(
     @Embedded val run: RunRow,
     @Relation(parentColumn = "id", entityColumn = "runId") val crew: List<RunCrewRow>
 ) {
+    /**
+     * The run, under [jobName] (by default the name it was saved under; RunStore passes the job's
+     * current name).
+     */
     fun toRun(jobName: String = run.jobName) = Run(
         jobName, run.startedAt, run.plannedMs, run.actualMs, run.interior, run.exterior,
         run.plannedInterior, run.plannedExterior, run.visitId, run.breakdown, run.plannedBreakdown,

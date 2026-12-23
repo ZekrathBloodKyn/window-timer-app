@@ -49,6 +49,9 @@ fun FullScreenCounter(
     val haptics = LocalHapticFeedback.current
     val swipeThreshold = with(LocalDensity.current) { 48.dp.toPx() }
 
+    /**
+     * Adds [delta] to the count, kept between 0 and the most allowed, with a buzz when it changes.
+     */
     fun change(delta: Int) {
         val next = (currentCount + delta).coerceIn(0, MAX_COUNT)
         if (next != currentCount) {

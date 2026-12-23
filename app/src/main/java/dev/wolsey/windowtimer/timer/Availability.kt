@@ -69,6 +69,7 @@ const val MIN_GAP_MS = 30_000L
 /** Keeps the settings as one string so they survive rotation and leaving the screen. */
 object AvailabilityCodec {
 
+    /** Writes everyone's times as one string, leaving out anyone working the whole job. */
     fun encode(map: Map<String, Availability>): String =
         map.filter { (_, a) ->
             a.startMs > 0 || a.endMs != null || a.startAt != null || a.endAt != null ||
@@ -79,6 +80,7 @@ object AvailabilityCodec {
                     a.away.joinToString(",") { "${it.fromMs}-${it.toMs}" }
         }
 
+    /** Reads times written by [encode]. Parts that can't be read are skipped. */
     fun decode(text: String): Map<String, Availability> =
         text.split(';').mapNotNull { part ->
             val fields = part.split(':')

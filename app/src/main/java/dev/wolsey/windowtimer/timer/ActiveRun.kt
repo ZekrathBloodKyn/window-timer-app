@@ -44,6 +44,7 @@ data class ServiceSnapshot(
         else -> (nowWallMs - zeroWallMs).coerceAtLeast(0L)
     }
 
+    /** The snapshot as JSON, for saving. */
     fun encode(): String = JSONObject()
         .put("jobName", jobName)
         .put("plannedBreakdown", plannedBreakdown)
@@ -128,9 +129,11 @@ object ActiveRun {
         prefs(context).edit(commit = true) { putString(KEY_SERVICE, snapshot.encode()) }
     }
 
+    /** The saved snapshot, or null when there's no run to pick up. */
     fun loadService(context: Context): ServiceSnapshot? =
         ServiceSnapshot.decode(prefs(context).getString(KEY_SERVICE, null))
 
+    /** Saves what the Timer screen entered for the run ([RunInputs], encoded). */
     fun saveInputs(context: Context, text: String) {
         prefs(context).edit { putString(KEY_INPUTS, text) }
     }
@@ -141,6 +144,7 @@ object ActiveRun {
         return if (p.contains(KEY_SERVICE)) p.getString(KEY_INPUTS, null) else null
     }
 
+    /** Forgets the saved run, once it's finished or discarded. */
     fun clear(context: Context) {
         prefs(context).edit(commit = true) { clear() }
     }

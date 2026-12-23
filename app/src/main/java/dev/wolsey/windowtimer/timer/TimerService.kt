@@ -31,6 +31,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Times the run in progress as a foreground service, so it keeps going with the screen off, the
+ * phone locked or the app closed. Sounds the alerts, shows the notification with Pause and Resume,
+ * saves where the clock is so a killed app can pick the run back up, and connects the run to the
+ * crew's shared timer through [SessionLink]. The screen drives it with intents (the ACTION
+ * constants).
+ */
 class TimerService : Service() {
 
     companion object {

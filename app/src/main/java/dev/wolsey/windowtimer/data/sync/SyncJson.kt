@@ -30,6 +30,7 @@ object SyncJson {
 
     // ---- people
 
+    /** A person as a server record. */
     fun person(p: Person): JSONObject = base(p.id, p.editedAt, p.deleted)
         .put("name", p.name)
         .put("interiorPace", p.interiorPace)
@@ -53,12 +54,14 @@ object SyncJson {
 
     // ---- window types
 
+    /** A window type as a server record. */
     fun type(t: WindowType): JSONObject = base(t.id, t.editedAt, t.deleted)
         .put("name", t.name)
         .put("interiorPace", t.interiorPace)
         .put("exteriorPace", t.exteriorPace)
         .put("isStandard", t.isStandard)
 
+    /** A window type from a server record. */
     fun typeFrom(o: JSONObject) = WindowType(
         name = o.getString("name"),
         interiorPace = o.optInt("interiorPace"),
@@ -72,6 +75,7 @@ object SyncJson {
 
     // ---- jobs and their notes
 
+    /** A job as a server record. */
     fun job(j: Job): JSONObject = base(j.id, j.editedAt, j.deleted)
         .put("name", j.name)
         .put("interior", j.interior)
@@ -82,6 +86,7 @@ object SyncJson {
         .put("kind", j.kind)
         .put("linkedJobId", j.linkedJobId.orEmpty())
 
+    /** A job from a server record. */
     fun jobFrom(o: JSONObject) = Job(
         name = o.getString("name"),
         interior = o.optInt("interior"),
@@ -97,6 +102,7 @@ object SyncJson {
         dirty = false
     )
 
+    /** A note as a server record. */
     fun note(n: JobNote): JSONObject = base(n.id, n.editedAt, n.deleted)
         .put("jobId", n.jobId)
         .put("text", n.text)
@@ -104,6 +110,7 @@ object SyncJson {
         .put("isReminder", n.isReminder)
         .put("done", n.done)
 
+    /** A note from a server record. */
     fun noteFrom(o: JSONObject) = JobNote(
         jobId = o.optString("jobId"),
         text = o.optString("text"),
@@ -118,6 +125,7 @@ object SyncJson {
 
     // ---- visits, with who was there
 
+    /** A visit as a server record, with its people inside. */
     fun visit(v: VisitWithPeople): JSONObject = base(v.visit.id, v.visit.editedAt, v.visit.deleted)
         .put("jobId", v.visit.jobId.orEmpty())
         .put("jobName", v.visit.jobName)
@@ -130,6 +138,7 @@ object SyncJson {
             }
         })
 
+    /** A visit from a server record, with its people. */
     fun visitFrom(o: JSONObject): Pair<VisitRow, List<VisitPersonRow>> {
         val id = o.getString("id")
         val row = VisitRow(
@@ -151,6 +160,7 @@ object SyncJson {
 
     // ---- runs, with their crew
 
+    /** A run as a server record, with its crew inside. */
     fun run(r: RunWithCrew): JSONObject = base(r.run.id, r.run.editedAt, r.run.deleted)
         .put("jobId", r.run.jobId.orEmpty())
         .put("jobName", r.run.jobName)
@@ -180,6 +190,7 @@ object SyncJson {
             }
         })
 
+    /** A run from a server record, with its crew. */
     fun runFrom(o: JSONObject): Pair<RunRow, List<RunCrewRow>> {
         val id = o.getString("id")
         val row = RunRow(
@@ -219,10 +230,12 @@ object SyncJson {
 
     // ---- saved crews
 
+    /** A saved crew as a server record, with its members' ids inside. */
     fun crew(c: SavedCrewWithMembers): JSONObject = base(c.crew.id, c.crew.editedAt, c.crew.deleted)
         .put("name", c.crew.name)
         .put("members", JSONArray(c.members.sortedBy { it.position }.map { it.personId }))
 
+    /** A saved crew from a server record, with its members. */
     fun crewFrom(o: JSONObject): Pair<SavedCrewRow, List<SavedCrewMemberRow>> {
         val id = o.getString("id")
         val row = SavedCrewRow(

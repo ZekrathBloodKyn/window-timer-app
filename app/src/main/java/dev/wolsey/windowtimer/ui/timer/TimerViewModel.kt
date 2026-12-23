@@ -224,12 +224,16 @@ class TimerViewModel(
 
     // ---- What's entered ----------------------------------------------------------------
 
+    /** Changes the job name as typed. Picking a saved job from the list is [pickJob]. */
     fun setJobName(name: String) = updateRun { it.copy(jobName = name) }
 
+    /** Changes the address. */
     fun setAddress(address: String) = updateRun { it.copy(address = address) }
 
+    /** Switches between a countdown and a stopwatch, before the run starts. */
     fun setStopwatchMode(on: Boolean) = update { it.copy(stopwatchMode = on) }
 
+    /** Whether Save job saves it as a construction job. */
     fun setSaveAsConstruction(on: Boolean) = update { it.copy(saveAsConstruction = on) }
 
     /**
@@ -300,6 +304,10 @@ class TimerViewModel(
         retimeFromAvailability()
     }
 
+    /**
+     * Turns "times unknown" on or off for the person [id]: on shows Arrived and Left buttons for
+     * them.
+     */
     fun setUnknown(id: String, on: Boolean) {
         val ids = current().unknownIds
         updateRun { it.copy(unknownIds = (if (on) ids + id else ids - id).joinToString(",")) }
@@ -307,6 +315,10 @@ class TimerViewModel(
 
     // ---- Saves -------------------------------------------------------------------------
 
+    /**
+     * Marks arrival at the job now, with the crew picked, as a sweeping visit if that's switched
+     * on.
+     */
     fun markArrival() {
         val run = inputs.run
         // Only people who still exist; the crew can hold someone just deleted.
@@ -317,6 +329,7 @@ class TimerViewModel(
         app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present, sweeping) }
     }
 
+    /** Marks departure from [visit] now. */
     fun markDeparture(visit: Visit) {
         app.saveThenToast("Departure marked") { VisitStore.markDeparture(app, visit) }
     }
@@ -326,15 +339,18 @@ class TimerViewModel(
         viewModelScope.launch { JobStore.delete(app, job) }
     }
 
+    /** Adds a note, or a reminder, to the saved job with this name. */
     fun addNote(text: String, isReminder: Boolean) {
         val job = state.value.existingJob ?: return
         viewModelScope.launch { JobNoteStore.add(app, job.id, text, isReminder) }
     }
 
+    /** Deletes a note. */
     fun deleteNote(note: JobNote) {
         viewModelScope.launch { JobNoteStore.delete(app, note) }
     }
 
+    /** Saves the job with its counts and address, as a construction job if that's switched on. */
     fun saveJob() {
         val s = current()
         val name = s.inputs.run.jobName.trim()
@@ -350,18 +366,24 @@ class TimerViewModel(
         app.saveThenToast("Saved \"$name\"") { JobStore.save(app, job) }
     }
 
+    /** Marks the reminders shown as done, so they don't come back. */
     fun remindersDone() {
         val waiting = reminders.value ?: return
         reminders.value = null
         viewModelScope.launch { JobNoteStore.markDone(app, waiting.notes) }
     }
 
+    /** Hides the reminders shown until the job is next picked. */
     fun remindersLater() {
         reminders.value = null
     }
 
     // ---- The run -----------------------------------------------------------------------
 
+    /**
+     * Starts the run: saves the crew for next time, fixes people's clock times against the start,
+     * and starts the timer service with the estimate.
+     */
     fun start() {
         val s = current()
         PersonStore.saveLastCrew(app, s.crew.map { it.id })
@@ -385,6 +407,7 @@ class TimerViewModel(
         )
     }
 
+    /** Pauses the run, or resumes it. */
     fun togglePause() {
         val paused = service.value.paused
         app.startService(
@@ -393,6 +416,10 @@ class TimerViewModel(
         service.update { it.copy(paused = !paused) }   // the next poll confirms it
     }
 
+    /**
+     * Throws the run away. On a shared timer, whoever started it (or an admin) stops it for
+     * everyone; anyone else leaves it.
+     */
     fun discardRun() {
         app.startService(serviceIntent(TimerService.ACTION_CANCEL))
         Alerts.stop()
@@ -449,11 +476,13 @@ class TimerViewModel(
         toast("Timing this phone's run on its own")
     }
 
+    /** Picks up the run that was interrupted. */
     fun resumeInterrupted() {
         interrupted.value = null
         ContextCompat.startForegroundService(app, serviceIntent(TimerService.ACTION_RESTORE))
     }
 
+    /** Throws away the run that was interrupted. */
     fun discardInterrupted() {
         interrupted.value = null
         ActiveRun.clear(app)

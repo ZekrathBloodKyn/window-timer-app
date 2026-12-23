@@ -162,10 +162,12 @@ object SessionClock {
         return (until - s.startedAtServer - s.pausedTotalMs).coerceAtLeast(0L)
     }
 
+    /** The timer paused at [at] (server time), if it was running. */
     fun paused(s: SharedSession, at: Long): SharedSession =
         if (s.status != SessionStatus.RUNNING) s
         else s.copy(status = SessionStatus.PAUSED, pausedAtServer = at)
 
+    /** The timer resumed at [at], if it was paused, adding the time it spent paused. */
     fun resumed(s: SharedSession, at: Long): SharedSession =
         if (s.status != SessionStatus.PAUSED) s
         else s.copy(
@@ -184,11 +186,13 @@ sealed interface SessionAction {
     /** The changed timer, or null when there's nothing to change. */
     fun applyTo(s: SharedSession): SharedSession?
 
+    /** Pause the timer at [at], server time. */
     data class Pause(val at: Long) : SessionAction {
         override fun applyTo(s: SharedSession) =
             if (s.status == SessionStatus.RUNNING) SessionClock.paused(s, at) else null
     }
 
+    /** Resume the timer at [at], server time. */
     data class Resume(val at: Long) : SessionAction {
         override fun applyTo(s: SharedSession) =
             if (s.status == SessionStatus.PAUSED) SessionClock.resumed(s, at) else null
@@ -222,10 +226,12 @@ sealed interface SessionAction {
         fun then(later: Inputs): Inputs = Inputs(later.onto(inputs), base)
     }
 
+    /** Finish the timer, for everyone. */
     data object Finish : SessionAction {
         override fun applyTo(s: SharedSession) = if (s.status.ended) null else s.copy(status = SessionStatus.FINISHED)
     }
 
+    /** Cancel the timer, for everyone. The server allows only whoever started it, or an admin. */
     data object Cancel : SessionAction {
         override fun applyTo(s: SharedSession) = if (s.status.ended) null else s.copy(status = SessionStatus.CANCELLED)
     }
@@ -250,6 +256,7 @@ sealed interface SessionAction {
         else -> this
     }
 
+    /** The action as JSON, for keeping changes not yet sent across a restart of the app. */
     fun encode(): JSONObject = when (this) {
         is Pause -> JSONObject().put("a", "pause").put("at", at)
         is Resume -> JSONObject().put("a", "resume").put("at", at)
@@ -357,6 +364,7 @@ object SessionMerge {
         )
     }
 
+    /** The timer with [personId] taken off the crew, or null if they weren't on it. */
     fun leave(s: SharedSession, personId: String): SharedSession? {
         if (personId !in s.inputs.crewIds) return null
         val times = AvailabilityCodec.decode(s.inputs.availability) - personId

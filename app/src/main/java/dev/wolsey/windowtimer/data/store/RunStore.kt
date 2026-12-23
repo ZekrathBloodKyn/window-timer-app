@@ -11,6 +11,10 @@ import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
+/**
+ * Finished runs and their crews. Saving a run fills in its job, its visit and who was at the visit.
+ * Its writes stamp the edit time, mark rows for sync, and finish even if the screen closes.
+ */
 object RunStore {
 
     /**

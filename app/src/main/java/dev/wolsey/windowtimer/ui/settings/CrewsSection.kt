@@ -17,6 +17,7 @@ import dev.wolsey.windowtimer.data.db.SavedCrew
 import dev.wolsey.windowtimer.ui.Editing
 import dev.wolsey.windowtimer.ui.NameCheckedEditor
 
+/** The saved crews, with buttons to add, edit and delete them. Adding needs at least two people. */
 @Composable
 fun CrewsSection(
     people: List<Person>,

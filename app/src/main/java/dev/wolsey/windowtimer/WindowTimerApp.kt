@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
+/** The application, holding the app-wide coroutine scope. */
 class WindowTimerApp : Application() {
     /**
      * For work that has to finish even when the screen that started it closes, such as a

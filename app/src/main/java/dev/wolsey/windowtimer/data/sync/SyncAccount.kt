@@ -72,8 +72,10 @@ object SyncAccount {
     fun auth(context: Context): Flow<Auth?> =
         context.accountStore.data.map { p -> p[AUTH]?.let(::decrypt)?.let(Auth::fromJson) }
 
+    /** The account signed in now, or null. */
     suspend fun currentAuth(context: Context): Auth? = auth(context).first()
 
+    /** Keeps the account, encrypted, or forgets it when [auth] is null. */
     suspend fun saveAuth(context: Context, auth: Auth?) {
         context.accountStore.edit { p ->
             if (auth == null) p.remove(AUTH) else p[AUTH] = encrypt(auth.toJson())
@@ -86,6 +88,7 @@ object SyncAccount {
     fun addresses(context: Context): List<String> =
         prefs(context).getString(KEY_ADDRESSES, "").orEmpty().lines().map { it.trim() }.filter { it.isNotEmpty() }
 
+    /** Saves the server addresses, in the order they were entered. */
     fun saveAddresses(context: Context, addresses: List<String>) {
         prefs(context).edit { putString(KEY_ADDRESSES, addresses.joinToString("\n")) }
     }
@@ -97,6 +100,7 @@ object SyncAccount {
         return if (last != null && last in all) listOf(last) + (all - last) else all
     }
 
+    /** Remembers the address that just worked, so it's tried first next time. */
     fun rememberWorking(context: Context, address: String) {
         prefs(context).edit { putString(KEY_LAST_GOOD, address) }
     }
@@ -117,21 +121,33 @@ object SyncAccount {
 
     // ---- status
 
+    /**
+     * Keeps the measured difference between the server's clock and this phone's, for [EditClock].
+     */
     fun setClockOffset(context: Context, offsetMs: Long) {
         EditClock.offsetMs = offsetMs
         prefs(context).edit { putLong(KEY_OFFSET, offsetMs) }
     }
 
+    /** Shows in Settings that a sync is running. */
     fun syncStarted() {
         _status.value = _status.value.copy(running = true)
     }
 
+    /**
+     * Records how a sync ended: an [error] to show, or null if it worked, and the changes the
+     * server refused.
+     */
     fun syncFinished(context: Context, error: String?, refused: List<String> = emptyList()) {
         val at = if (error == null) System.currentTimeMillis() else _status.value.lastSyncAt
         if (error == null) prefs(context).edit { putLong(KEY_LAST_SYNC, at) }
         _status.value = _status.value.copy(running = false, lastSyncAt = at, error = error, refused = refused)
     }
 
+    /**
+     * Stops syncing until the user signs in again ([needs] true), after the server turned the token
+     * away, or clears that once they have.
+     */
     fun setNeedsSignIn(context: Context, needs: Boolean) {
         prefs(context).edit { putBoolean(KEY_NEEDS_SIGN_IN, needs) }
         _status.value = _status.value.copy(needsSignIn = needs, running = false)

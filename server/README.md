@@ -3,7 +3,8 @@
 The server crew phones sync through: [PocketBase](https://pocketbase.io) 0.40.6 in Docker,
 behind a front end that gives it HTTPS. Any reverse proxy that sets `X-Forwarded-For` works;
 three are written up here: a Cloudflare Tunnel, Nginx Proxy Manager, and
-[Caddy](https://caddyserver.com) 2.11.9 (included). See `../SYNC_PLAN.md` for the design.
+[Caddy](https://caddyserver.com) 2.11.9 (included). How the app uses it is in
+`../docs/developer-guide.md`, and why it's built this way in `../docs/sync-decisions.md`.
 
 | Path | What it is |
 |---|---|

@@ -7,6 +7,10 @@ import dev.wolsey.windowtimer.data.db.JobNote
 import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Job notes and reminders. Like every store, its writes stamp the edit time, mark the row for sync,
+ * and finish even if the screen closes.
+ */
 object JobNoteStore {
 
     /** Every note and reminder, for showing counts per job. */
@@ -21,6 +25,7 @@ object JobNoteStore {
     suspend fun pendingReminders(context: Context, jobId: String): List<JobNote> =
         AppDatabase.get(context).jobNoteDao().pendingReminders(jobId)
 
+    /** Adds a note, or a reminder if [isReminder], to the job [jobId]. */
     suspend fun add(
         context: Context, jobId: String, text: String, isReminder: Boolean
     ): Unit = outlivingCaller(context) {
@@ -42,6 +47,7 @@ object JobNoteStore {
         AppDatabase.get(context).jobNoteDao().markDone(notes.map { it.id }, EditClock.now())
     }
 
+    /** Deletes a note. */
     suspend fun delete(context: Context, note: JobNote): Unit = outlivingCaller(context) {
         AppDatabase.get(context).jobNoteDao().markDeleted(note.id, EditClock.now())
     }

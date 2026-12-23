@@ -49,6 +49,10 @@ fun withTimeOfDay(base: Long, hour: Int, minute: Int): Long =
         set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
+/**
+ * Edits a visit's job name, date, arrival, departure, who was there (unless its runs say that) and
+ * whether it was a sweeping visit.
+ */
 @Composable
 fun EditVisitDialog(
     visit: Visit,
@@ -223,6 +227,7 @@ private fun TimeRow(
     }
 }
 
+/** Picks a time of day, starting at [initial]'s, in the phone's 12 or 24 hour format. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimePickerDialog(

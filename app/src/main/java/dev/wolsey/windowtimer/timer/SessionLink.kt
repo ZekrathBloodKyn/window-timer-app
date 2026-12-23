@@ -46,7 +46,7 @@ import org.json.JSONObject
  *   [SessionClient.send]). They're kept until sent, so a phone offline for a while catches up.
  * - **Started offline:** the timer uploads when the server can be reached. If the job got a
  *   timer meanwhile, this phone joins it, keeping its own timing so "Keep separate" can split
- *   it back out (see SYNC_PLAN.md, step 4).
+ *   it back out (see docs/sync-decisions.md).
  *
  * Signed out, everything here does nothing and the run stays on this phone, as before syncing.
  */
@@ -61,6 +61,11 @@ object SessionLink {
         fun onEnded(session: SharedSession)
     }
 
+    /**
+     * Whether this phone's run is shared: [OFF] on its own (not signed in, or no run), [WAITING]
+     * signed in but the server can't be reached yet, [SHARED] following the crew's timer on the
+     * server.
+     */
     enum class Mode { OFF, WAITING, SHARED }
 
     /** For the Timer screen: whether the run is shared, and what this phone may do to it. */

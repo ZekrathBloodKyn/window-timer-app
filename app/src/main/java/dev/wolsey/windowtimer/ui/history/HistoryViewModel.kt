@@ -63,24 +63,37 @@ class HistoryViewModel(
 
     // ---- Filters -----------------------------------------------------------------------
 
+    /** Shows only these jobs; none means every job. */
     fun setJobs(jobs: List<String>) = update { it.copy(jobs = jobs) }
+    /** Shows a preset range of dates. */
     fun setPreset(preset: TimeFramePreset) = update { it.copy(preset = preset) }
+    /** Shows one person's work, or everyone's. */
     fun setPerson(id: String) = update { it.copy(personId = id) }
+    /** Shows only these window types; none means every type. */
     fun setTypes(ids: Collection<String>) = update { it.copy(typeIds = ids.toSet()) }
+    /** The first day of a custom range. */
     fun setCustomFrom(ms: Long) = update { it.copy(customFrom = ms) }
+    /** The last day of a custom range. */
     fun setCustomTo(ms: Long) = update { it.copy(customTo = ms) }
 
     /** Folding the filters or the summary away is remembered for next time. */
     fun toggleFilters() = HistoryPanels.setFiltersOpen(app, filtersOpen.updateAndGet { !it })
+    /** Opens or folds away the summary, and remembers it. */
     fun toggleSummary() = HistoryPanels.setSummaryOpen(app, summaryOpen.updateAndGet { !it })
 
     // ---- Edits -------------------------------------------------------------------------
 
+    /** Adds a run from the past. */
     fun addRun(run: Run) = save { RunStore.addHistorical(app, run) }
+    /** Saves changes to a run. */
     fun updateRun(run: Run) = save { RunStore.update(app, run) }
+    /** Deletes a run. */
     fun deleteRun(run: Run) = save { RunStore.delete(app, run) }
+    /** Adds a visit from the past. */
     fun addVisit(visit: Visit) = save { VisitStore.add(app, visit) }
+    /** Saves changes to a visit. */
     fun updateVisit(visit: Visit) = save { VisitStore.update(app, visit) }
+    /** Deletes a visit. Its runs stay, no longer part of a visit. */
     fun deleteVisit(visit: Visit) = save { VisitStore.delete(app, visit) }
 
     /** From a job-name dropdown in the add dialogs. */

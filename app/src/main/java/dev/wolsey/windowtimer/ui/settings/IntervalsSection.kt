@@ -17,8 +17,10 @@ import kotlin.math.roundToInt
 /** How many evenly spaced alerts the timer gives. Saved as you change it. */
 @Composable
 fun IntervalsSection(plan: IntervalPlan, onChange: (IntervalPlan) -> Unit) {
+    /** Passes the changed spacing on to be saved. */
     fun update(next: IntervalPlan) = onChange(next)
 
+    /** How far apart [count] alerts are, as a share of the time. */
     fun everyText(count: Int): String {
         val percent = 100.0 / count
         return "One alert about every " +

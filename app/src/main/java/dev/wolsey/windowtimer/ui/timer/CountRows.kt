@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.TypeCount
 import dev.wolsey.windowtimer.data.db.WindowType
 
+/** Interior or exterior windows. */
 enum class WindowKind { INTERIOR, EXTERIOR }
 
 /** One window type's text boxes on the timer screen. */
@@ -38,10 +39,12 @@ data class CountRow(
     val exterior: String = ""
 )
 
+/** The counts typed, with a blank box as 0. */
 fun List<CountRow>.toCounts(): List<TypeCount> = map {
     TypeCount(it.typeId, it.name, it.interior.toIntOrNull() ?: 0, it.exterior.toIntOrNull() ?: 0)
 }
 
+/** Counts as text boxes, with 0 as a blank box. */
 fun List<TypeCount>.toRows(): List<CountRow> = map {
     CountRow(
         it.typeId,

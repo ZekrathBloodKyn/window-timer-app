@@ -20,6 +20,7 @@ data class AlertConfig(
     val customName: String? = null // display name of imported sound; null = generated beeps
 )
 
+/** Saves and loads each alert's sound settings, kept on this phone only. */
 object AlertSettings {
     private const val PREFS = "alert_settings"
 
@@ -57,6 +58,7 @@ object AlertSettings {
     /** Where a quarter's imported sound lives in app-private storage. */
     fun soundFile(context: Context, index: Int) = File(context.filesDir, "alert_q$index.snd")
 
+    /** Every alert's settings, with defaults for any not changed. */
     fun load(context: Context): List<AlertConfig> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return defaults.mapIndexed { i, d ->
@@ -73,6 +75,7 @@ object AlertSettings {
         }
     }
 
+    /** Saves the settings of the alert at [index]. */
     fun save(context: Context, index: Int, config: AlertConfig) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putBoolean("q${index}_enabled", config.enabled)

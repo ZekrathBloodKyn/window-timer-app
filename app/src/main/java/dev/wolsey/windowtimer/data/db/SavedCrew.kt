@@ -18,6 +18,7 @@ data class SavedCrew(
     /** "" until it's saved. */
     val id: String = ""
 ) {
+    /** The row to store, changed at [editedAt]. The members are stored separately. */
     fun toRow(editedAt: Long) = SavedCrewRow(name, id, editedAt)
 }
 
@@ -57,5 +58,6 @@ data class SavedCrewWithMembers(
     @Embedded val crew: SavedCrewRow,
     @Relation(parentColumn = "id", entityColumn = "crewId") val members: List<SavedCrewMemberRow>
 ) {
+    /** The crew, its members in the order they were saved. */
     fun toSavedCrew() = SavedCrew(crew.name, members.sortedBy { it.position }.map { it.personId }, crew.id)
 }

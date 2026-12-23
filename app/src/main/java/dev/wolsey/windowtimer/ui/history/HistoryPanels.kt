@@ -28,12 +28,16 @@ object HistoryPanels {
     private const val KEY_FILTERS = "filtersOpen"
     private const val KEY_SUMMARY = "summaryOpen"
 
+    /** Whether the filters are open; open the first time. */
     fun filtersOpen(context: Context): Boolean = prefs(context).getBoolean(KEY_FILTERS, true)
+    /** Whether the summary is open; open the first time. */
     fun summaryOpen(context: Context): Boolean = prefs(context).getBoolean(KEY_SUMMARY, true)
 
+    /** Remembers whether the filters are open. */
     fun setFiltersOpen(context: Context, open: Boolean) =
         prefs(context).edit { putBoolean(KEY_FILTERS, open) }
 
+    /** Remembers whether the summary is open. */
     fun setSummaryOpen(context: Context, open: Boolean) =
         prefs(context).edit { putBoolean(KEY_SUMMARY, open) }
 

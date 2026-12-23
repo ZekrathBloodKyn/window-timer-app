@@ -32,6 +32,11 @@ import dev.wolsey.windowtimer.ui.timer.TimerScreen
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+/**
+ * The app's one activity. On creation it runs any pending database upgrade, imports data from the
+ * first versions once, makes sure the Standard window type and the owner exist, and shows the
+ * screens.
+ */
 class MainActivity : ComponentActivity() {
     /** Each time the app comes to the front, sync if signed in. */
     override fun onStart() {

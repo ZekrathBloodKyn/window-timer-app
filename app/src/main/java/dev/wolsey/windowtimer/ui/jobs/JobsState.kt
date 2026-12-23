@@ -21,7 +21,9 @@ data class JobsUiState(
     val editing: Job? = null,
     val editError: String? = null
 ) {
+    /** The job [job] is linked to, if it's in the list. */
     fun linkedJob(job: Job): Job? = jobs.firstOrNull { it.id == job.linkedJobId }
+    /** The notes and open reminders of [job]. */
     fun notesFor(job: Job): List<JobNote> = notesByJob[job.id].orEmpty()
 }
 

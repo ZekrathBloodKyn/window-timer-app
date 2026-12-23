@@ -1,6 +1,6 @@
 # Two-device check: the crew's shared timer
 
-The last check for SYNC_PLAN step 4, about 15 minutes. Two phones, each with the `sync`
+The last check for the crew's shared timer, about 15 minutes. Two phones, each with the `sync`
 build, signed in to the real server as different accounts:
 
 - **A**: your own phone (the Samsung), signed in as the admin.

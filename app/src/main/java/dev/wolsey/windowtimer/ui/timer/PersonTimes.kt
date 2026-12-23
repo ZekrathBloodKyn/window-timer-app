@@ -56,6 +56,7 @@ fun rememberPersonTimes(
     val format = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     var editingId by remember { mutableStateOf<String?>(null) }
 
+    /** [person]'s times, or the whole job when none are set. */
     fun of(person: Person) = availability[person.id] ?: Availability()
     val now = System.currentTimeMillis()
 
@@ -63,8 +64,10 @@ fun rememberPersonTimes(
     fun arrivesAt(a: Availability): Long? =
         if (a.notHere) null
         else a.startAt ?: a.startMs.takeIf { it > 0 }?.let { now + it - elapsedMs }
+    /** The clock time [person] leaves, or null if they stay to the end. */
     fun leavesAt(a: Availability): Long? =
         a.endAt ?: a.endMs?.let { now + it - elapsedMs }
+    /** [ms] as a clock time. */
     fun clock(ms: Long) = format.format(Date(ms))
 
     // At least one person has to stay to the end.
@@ -361,6 +364,7 @@ fun LiveTimes(
     // The clock time of a moment measured from the timer's start.
     fun clock(offsetMs: Long) = format.format(Date(now + offsetMs - elapsedMs))
 
+    /** [person]'s times, or the whole job when none are set. */
     fun of(person: Person) = availability[person.id] ?: Availability()
     val staying = crew.count { val a = of(it); a.endMs == null && a.endAt == null }
 

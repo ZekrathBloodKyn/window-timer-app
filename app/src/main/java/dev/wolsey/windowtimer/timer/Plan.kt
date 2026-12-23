@@ -23,6 +23,10 @@ fun formatClock(ms: Long): String {
 fun formatCountdown(ms: Long): String =
     formatClock(((ms.coerceAtLeast(0) + 999) / 1000) * 1000)
 
+/**
+ * Estimated time from the window types' own paces, with no crew: each type's interior windows over
+ * its interior pace, plus its exterior windows over its exterior pace.
+ */
 fun totalMillis(counts: List<TypeCount>, types: List<WindowType>): Long {
     val standard = types.firstOrNull { it.isStandard }
     val hours = counts.sumOf { c ->

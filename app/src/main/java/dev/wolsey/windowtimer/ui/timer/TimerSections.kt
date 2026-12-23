@@ -83,6 +83,7 @@ internal fun ModeChips(isStopwatch: Boolean, enabled: Boolean, onStopwatchChange
     }
 }
 
+/** The job's address, with a button to clear it. */
 @Composable
 internal fun AddressField(address: String, onAddressChange: (String) -> Unit, enabled: Boolean) {
     OutlinedTextField(

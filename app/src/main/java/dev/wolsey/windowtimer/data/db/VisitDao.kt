@@ -48,13 +48,16 @@ interface VisitDao {
     )
     suspend fun findContaining(jobId: String?, name: String, time: Long): VisitWithPeople?
 
+    /** The visit with this id and its people, deleted or not. */
     @Transaction
     @Query("SELECT * FROM visits WHERE id = :id")
     suspend fun getById(id: String): VisitWithPeople?
 
+    /** Adds a visit's row; its people go in with [insertPeople]. */
     @Insert
     suspend fun insert(visit: VisitRow)
 
+    /** Replaces a visit's row. */
     @Update
     suspend fun update(visit: VisitRow)
 
@@ -70,9 +73,11 @@ interface VisitDao {
     @Query("UPDATE visits SET sweeping = :sweeping, editedAt = :at, dirty = 1 WHERE id = :id")
     suspend fun setSweeping(id: String, sweeping: Boolean, at: Long)
 
+    /** Adds the people at a visit. */
     @Insert
     suspend fun insertPeople(rows: List<VisitPersonRow>)
 
+    /** Removes the people at a visit, before saving its new ones. */
     @Query("DELETE FROM visit_people WHERE visitId = :visitId")
     suspend fun deletePeople(visitId: String)
 

@@ -10,6 +10,10 @@ import dev.wolsey.windowtimer.data.db.Person
 import dev.wolsey.windowtimer.data.sync.EditClock
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * People, the owner ("Me"), and the last crew picked on the Timer. Its writes stamp the edit time,
+ * mark rows for sync, and finish even if the screen closes.
+ */
 object PersonStore {
 
     // Also read by the upgrade to database version 14 (Migration13To14), which rewrites it.
@@ -20,6 +24,7 @@ object PersonStore {
     fun people(context: Context): Flow<List<Person>> =
         AppDatabase.get(context).personDao().observeAll()
 
+    /** Everyone who isn't deleted, the owner first, read once. */
     suspend fun all(context: Context): List<Person> =
         AppDatabase.get(context).personDao().getAll()
 
@@ -76,6 +81,7 @@ object PersonStore {
             .split(',')
             .filter { it.isNotBlank() }
 
+    /** Remembers who was picked on the Timer, for the next run. Kept on this phone only. */
     fun saveLastCrew(context: Context, ids: List<String>) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
             putString(KEY_LAST, ids.joinToString(","))

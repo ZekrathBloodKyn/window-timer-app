@@ -7,6 +7,7 @@ import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
 import java.util.Locale
 
+/** The ranges of dates History can show. */
 enum class TimeFramePreset(val label: String) {
     ALL("All time"),
     TODAY("Today"),
@@ -19,6 +20,7 @@ enum class TimeFramePreset(val label: String) {
 
 /** From [startMillis] up to, but not including, [endMillis]. */
 data class TimeRange(val startMillis: Long, val endMillis: Long) {
+    /** Whether [time] falls in the range. */
     operator fun contains(time: Long): Boolean = time >= startMillis && time < endMillis
 }
 
@@ -34,6 +36,7 @@ fun timeRangeFor(
     zone: ZoneId = ZoneId.systemDefault(),
     firstDay: DayOfWeek = WeekFields.of(Locale.getDefault()).firstDayOfWeek
 ): TimeRange? {
+    /** The day [ms] falls on, in [zone]. */
     fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
     val today = day(now)
 

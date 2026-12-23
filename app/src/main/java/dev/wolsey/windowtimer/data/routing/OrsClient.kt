@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+/** A point on the map, in degrees. */
 data class LatLng(val lat: Double, val lng: Double)
 /** A place the service found, with the name it matched. */
 data class Found(val point: LatLng, val label: String)

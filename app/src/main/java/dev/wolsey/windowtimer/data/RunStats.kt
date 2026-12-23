@@ -59,6 +59,7 @@ fun summarize(
     else runs.filter { run -> run.shares(ownerId).any { it.personId == personId } }
     if (chosen.isEmpty()) return null
 
+    /** The windows counted for [run]: everyone's, or only the chosen person's. */
     fun windowsIn(run: Run): Int =
         if (personId == null) run.windows
         else run.shares(ownerId).firstOrNull { it.personId == personId }?.windows ?: 0

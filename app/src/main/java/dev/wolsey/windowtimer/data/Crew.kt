@@ -42,6 +42,7 @@ object Crew {
             away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) }
         }.toString()
 
+    /** Reads time away written by [encodeAway]. Text that can't be read gives none. */
     fun decodeAway(text: String): List<Gap> {
         if (text.isBlank()) return emptyList()
         return try {
@@ -56,6 +57,7 @@ object Crew {
         Gap(g.getLong(0), g.getLong(1))
     }
 
+    /** Writes the crew as JSON, or "" when there's no one. */
     fun encode(members: List<CrewMember>): String {
         if (members.isEmpty()) return ""
         val array = JSONArray()
@@ -74,6 +76,7 @@ object Crew {
         return array.toString()
     }
 
+    /** Reads a crew written by [encode]. Text that can't be read gives no one. */
     fun decode(text: String): List<CrewMember> {
         if (text.isBlank()) return emptyList()
         return try {

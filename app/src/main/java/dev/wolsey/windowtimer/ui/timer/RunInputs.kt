@@ -19,6 +19,7 @@ data class RunInputs(
     val availability: String,
     val unknownIds: String
 ) {
+    /** The inputs as JSON, for saving with the run. */
     fun encode(): String = JSONObject()
         .put("jobName", jobName)
         .put("address", address)

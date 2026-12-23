@@ -36,6 +36,7 @@ object Alerts {
         playBeeps(config)
     }
 
+    /** Stops the alert that's playing, if any. */
     fun stop() {
         stopCurrent?.invoke()
         stopCurrent = null

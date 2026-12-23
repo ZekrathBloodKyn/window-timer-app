@@ -42,6 +42,7 @@ internal fun visitText(visit: Visit, timeFormat: SimpleDateFormat): String {
     return "${sweeping}On site $arrived – ${timeFormat.format(Date(departed))} ($length)"
 }
 
+/** The averages for what the filters show, folded to one line or open. */
 @Composable
 internal fun SummaryCard(
     summary: RunSummary,
@@ -97,6 +98,10 @@ internal fun SummaryCard(
     }
 }
 
+/**
+ * One run: job, date, times, the estimate against the actual time, counts and crew, with its
+ * visit's times if it had one.
+ */
 @Composable
 internal fun RunCard(
     run: Run,
@@ -320,6 +325,7 @@ internal fun MultiRunVisitCard(
     }
 }
 
+/** A visit with no runs: job, date, times on site and who was there. */
 @Composable
 internal fun VisitCard(
     visit: Visit,

@@ -83,6 +83,7 @@ class RouteViewModel(
 
     // ---- The route ---------------------------------------------------------------------
 
+    /** Adds the job [name] at the end of the route. */
     fun addStop(name: String) = setRoute(route.value + name)
 
     /** [index] is the stop's place in the list shown; the route can hold stale names too. */
@@ -91,11 +92,15 @@ class RouteViewModel(
         setRoute(route.value.toMutableList().apply { removeAt(at) })
     }
 
+    /** Moves the stop at [index] one place earlier. */
     fun moveUp(index: Int) = move(index, index - 1)
+    /** Moves the stop at [index] one place later. */
     fun moveDown(index: Int) = move(index, index + 1)
 
+    /** Takes every stop off the route. */
     fun clearRoute() = setRoute(emptyList())
 
+    /** Filters the job list by what's typed, kept to 40 characters. */
     fun onSearchChange(text: String) {
         search = text.take(40)
         handle[KEY_SEARCH] = search
@@ -103,16 +108,19 @@ class RouteViewModel(
 
     // ---- Ordering ----------------------------------------------------------------------
 
+    /** Turns ordering the stops by themselves on or off, and saves it. */
     fun setAutoOrder(on: Boolean) {
         autoOrder.value = on
         RoutingSettings.saveAutoOrder(app, on)
     }
 
+    /** Sets whether the route ends back at the shop, and saves it. */
     fun setReturnToShop(on: Boolean) {
         returnToShop.value = on
         RoutingSettings.saveReturnToShop(app, on)
     }
 
+    /** Puts the stops in driving order now. */
     fun orderNow() {
         viewModelScope.launch { orderStops() }
     }
@@ -131,20 +139,24 @@ class RouteViewModel(
     var fixCoordinates: String by mutableStateOf("")
         private set
 
+    /** Opens the Location dialog for [address]. */
     fun openLocation(address: String) {
         fixSearch = address
         fixCoordinates = ""
         _fix.value = LocationFix(address)
     }
 
+    /** Closes the Location dialog. */
     fun closeLocation() {
         _fix.value = null
     }
 
+    /** What's typed to search for the address again. */
     fun onFixSearchChange(text: String) {
         fixSearch = text.take(120)
     }
 
+    /** The coordinates typed or pasted for the exact spot. */
     fun onFixCoordinatesChange(text: String) {
         fixCoordinates = text.take(60)
     }
