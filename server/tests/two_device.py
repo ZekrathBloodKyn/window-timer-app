@@ -27,10 +27,14 @@ import urllib.request
 
 PB, SERVER, ROOT = sys.argv[1], sys.argv[2], sys.argv[3]
 if len(sys.argv) < 5:
-    sys.exit("Usage: server/tests/two-device.sh <phone serial> [--dev [--member-url https://...]]")
+    sys.exit("Usage: server/tests/two-device.sh <phone serial> [--dev [--member-url https://...]] [--quiet SECONDS]")
 PHONE = sys.argv[4]
 DEV = "--dev" in sys.argv
 MEMBER_URL = sys.argv[sys.argv.index("--member-url") + 1] if "--member-url" in sys.argv else None
+# Step 10: leave the timer untouched this long, then check a change still arrives.
+QUIET_S = sys.argv[sys.argv.index("--quiet") + 1] if "--quiet" in sys.argv else "0"
+if not QUIET_S.isdigit():
+    sys.exit("--quiet takes a number of seconds.")
 if MEMBER_URL and not DEV:
     sys.exit("--member-url needs --dev: the throwaway server is only on this computer.")
 if DEV:
@@ -195,7 +199,8 @@ try:
         cmd = ["adb", "-s", serial, "shell", "am", "instrument", "-w",
                "-e", "class", f"{APP}.TwoDeviceTest#{role}Side",
                "-e", "role", role, "-e", "server", MEMBER_URL if role == "member" and MEMBER_URL else URL,
-               "-e", "tag", TAG, "-e", f"{role}Email", EMAILS[role], "-e", "password", PASSWORDS[role], RUNNER]
+               "-e", "tag", TAG, "-e", f"{role}Email", EMAILS[role], "-e", "password", PASSWORDS[role],
+               "-e", "quietSeconds", QUIET_S, RUNNER]
         out = []
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in proc.stdout:
@@ -213,9 +218,9 @@ try:
     for t in threads:
         t.start()
     for t in threads:
-        t.join(max(1, TIMEOUT_S - (time.time() - started)))
+        t.join(max(1, TIMEOUT_S + int(QUIET_S) - (time.time() - started)))
     if any(t.is_alive() for t in threads):
-        print(f"\nStopped after {TIMEOUT_S // 60} minutes.")
+        print(f"\nStopped after {(TIMEOUT_S + int(QUIET_S)) // 60} minutes.")
         for serial in (EMU, PHONE):
             shell(serial, f"am force-stop {APP}")
         for t in threads:

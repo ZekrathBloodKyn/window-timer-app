@@ -58,6 +58,10 @@ class TwoDeviceTest {
     private val discardJob get() = "Discard $tag"
     private val offlineJob get() = "Offline $tag"
     private val bothJob get() = "Both $tag"
+    private val quietJob get() = "Quiet $tag"
+    /** How long step 10 leaves the timer untouched; 0 skips it. Longer than a front end
+     *  keeps a quiet connection open (Cloudflare: about 125 s), to check it recovers. */
+    private val quietSeconds: Long = args.getString("quietSeconds")?.toLongOrNull() ?: 0L
 
     // ---------------------------------------------------------------- the admin's phone
 
@@ -137,6 +141,19 @@ class TwoDeviceTest {
             await("the member to have the moment") { serverCopy(id)?.inputs?.address == "$FINISH_AT$at" }
             finishAt(at, ADMIN_BOTH_MS)
             assertOneRunLikeTheServers(id)
+        }
+
+        if (quietSeconds > 0) step("10. After $quietSeconds s untouched, a pause still reaches the member") {
+            val id = startShared(quietJob, me)
+            awaitCrew(2, "the member joining", LONG_MS)
+            seenYou()
+            delay(quietSeconds * 1000)
+            service(TimerService.ACTION_PAUSE)
+            await("the server to have the pause") { serverCopy(id)?.status == SessionStatus.PAUSED }
+            // The member resumes once the pause reaches it.
+            await("the member to see the pause and resume", LONG_MS) { !TimerService.paused }
+            service(TimerService.ACTION_CANCEL)
+            await("the server to have the cancel") { serverCopy(id)?.status == SessionStatus.CANCELLED }
         }
     }
 
@@ -241,6 +258,18 @@ class TwoDeviceTest {
             }
             finishAt(at, MEMBER_BOTH_MS)
             assertOneRunLikeTheServers(offer.id)
+        }
+
+        if (quietSeconds > 0) step("10. Untouched for $quietSeconds s, then the admin's pause arrives") {
+            val offer = awaitOffer(quietJob)
+            join(offer, me)
+            awaitSeen()
+            await("the admin's pause", quietSeconds * 1000 + LONG_MS) { TimerService.paused }
+            val lateMs = EditClock.now() - current().pausedAtServer
+            log("The pause arrived ${lateMs} ms after it was made")
+            assertTrue("The pause took $lateMs ms to arrive", lateMs < 15_000)
+            service(TimerService.ACTION_RESUME)
+            await("the admin to cancel it", LONG_MS) { !TimerService.running }
         }
     }
 

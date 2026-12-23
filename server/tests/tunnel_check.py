@@ -59,10 +59,15 @@ def check(name, ok, detail=""):
 
 
 def server_log(token, since, path_part):
-    time.sleep(3)  # PocketBase writes its log in batches
+    """Log entries since [since] for URLs containing [path_part]. PocketBase writes its log in
+    batches, so this waits up to 20 s for one to appear."""
     f = urllib.parse.quote(f"created >= '{since}' && data.url ~ '{path_part}'")
-    code, body = call(LOCAL, "GET", f"/api/logs?perPage=50&sort=-created&filter={f}", token=token)
-    return body.get("items", []) if code == 200 else []
+    for _ in range(20):
+        time.sleep(1)
+        code, body = call(LOCAL, "GET", f"/api/logs?perPage=50&sort=-created&filter={f}", token=token)
+        if code == 200 and body.get("items"):
+            return body["items"]
+    return []
 
 
 root = call(LOCAL, "POST", "/api/collections/_superusers/auth-with-password",
@@ -106,7 +111,7 @@ check("recorded address is the real one", public_ip in seen, f"recorded {seen or
 check("forged X-Forwarded-For ignored", "203.0.113.7" not in seen)
 
 print(f"4. A live connection with nothing happening (up to {IDLE_S} s)")
-token = member[1]["token"] if code == 200 else None
+token = member["token"] if code == 200 else None
 result = {}
 
 

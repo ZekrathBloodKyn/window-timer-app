@@ -8,7 +8,7 @@
 #   scripts/dev.sh reset         stop it and delete its data and dev accounts
 #   scripts/dev.sh logs          follow the server's log
 #   scripts/dev.sh accounts      show the dev accounts
-#   scripts/dev.sh reverse       let plugged-in phones and emulators reach it (adb reverse)
+#   scripts/dev.sh reverse [serial...]   let emulators, and the phones named, reach it (adb reverse)
 #
 # The first `up` writes .env.dev and makes a superuser, an admin and a member with random
 # passwords, kept in .dev/accounts.env (only you can read it). Neither file is committed.
@@ -115,13 +115,15 @@ for role in ("admin", "member"):
 EOF
 }
 
+# Emulators, and the phones named (serials from `adb devices`): never a phone that wasn't
+# asked for, such as your own on wireless debugging.
 reverse() {
   command -v adb >/dev/null || return 0
   local any=0
-  for serial in $(adb devices | awk 'NR > 1 && $2 == "device" { print $1 }'); do
+  for serial in $(adb devices | awk 'NR > 1 && $2 == "device" && $1 ~ /^emulator-/ { print $1 }') "$@"; do
     adb -s "$serial" reverse "tcp:$PORT" "tcp:$PORT" >/dev/null && echo "$serial reaches it as $URL" && any=1
   done
-  [ "$any" = 1 ] || echo "No phones or emulators connected for adb reverse."
+  [ "$any" = 1 ] || echo "No emulators running; phones reach it with: scripts/dev.sh reverse <serial>"
 }
 
 case "${1:-}" in
@@ -151,6 +153,6 @@ case "${1:-}" in
     ;;
   logs) need_docker; compose --profile tunnel logs -f ;;
   accounts) cat "$ACCOUNTS" ;;
-  reverse) reverse ;;
+  reverse) shift; reverse "$@" ;;
   *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

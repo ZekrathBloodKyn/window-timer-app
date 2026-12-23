@@ -94,9 +94,10 @@ Already run `cloudflared` for other sites? Add the hostname to that tunnel inste
 at an address it can reach PocketBase on (the proxy network below, or `PB_LISTEN`), and leave
 `tunnel` out of `COMPOSE_PROFILES`.
 
-Cloudflare closes a connection that's quiet for a while, and the live timer's connection is
-quiet between changes. The app reconnects by itself, so at worst a change shows a few
-seconds late.
+Cloudflare closes a connection that's quiet for about 125 seconds (measured 2026-12-23), and
+the live timer's connection is quiet between changes. The app notices at once, reconnects
+5 seconds later and reads the latest copy, so nothing is missed: after 200 quiet seconds
+through the tunnel, a pause reached the other phone 0.3 s after it was made.
 
 #### Nginx Proxy Manager (or another proxy you run)
 
@@ -266,7 +267,8 @@ member with random passwords, kept in `.dev/accounts.env` (`dev.sh accounts`). N
 is committed. `dev.sh down` stops it and keeps the data; `dev.sh reset` deletes it.
 
 Phones and emulators plugged in reach it as `http://127.0.0.1:8090` after `dev.sh reverse`
-(run by `up` too). Debug builds accept that address; nothing else over plain HTTP.
+(`up` does this for emulators; name a phone: `dev.sh reverse <serial>`). Debug builds accept
+that address; nothing else over plain HTTP.
 
 ### The dev tunnel
 
@@ -296,11 +298,17 @@ for that reason. `dev.sh up` without `tunnel` stops the tunnel again.
 The two-device test can use the dev server, with the phone going through the tunnel:
 
 ```sh
-server/tests/two-device.sh <phone serial> --dev --member-url https://timer-dev.example.com
+server/tests/two-device.sh <phone serial> --dev --member-url https://timer-dev.example.com --quiet 200
 ```
 
 The emulator always reaches it through `adb reverse` (a test run on Android 17 can only use
-the loopback), and without `--member-url` the phone does too.
+the loopback), and without `--member-url` the phone does too. `--quiet 200` adds a step that
+leaves the timer untouched for 200 seconds, longer than Cloudflare keeps a quiet connection
+open, then checks the admin's pause still reaches the phone within 15 seconds.
+
+`dev.sh` connects emulators to the dev server by itself, but a phone only when named:
+`scripts/dev.sh reverse <serial>`, so a phone of your own on wireless debugging isn't
+touched.
 
 ## Tests
 
