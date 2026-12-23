@@ -157,7 +157,8 @@ fun TimerScreen(
                 onChange = { viewModel.setCrew(it, fromCrewChips = true) },
                 enabled = !running,
                 canEditTimes = personTimes.canEdit,
-                onEditTimes = personTimes.open
+                onEditTimes = personTimes.open,
+                onAddDuringRun = if (running) { person -> viewModel.addToRun(person.id) } else null
             )
             SavedCrewChips(
                 people = state.data.people,

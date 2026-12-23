@@ -23,7 +23,8 @@ import dev.wolsey.windowtimer.data.db.Person
  *
  * With [onEditTimes] set, people for whom [canEditTimes] is true get a pencil on their chip
  * for setting when they arrive or leave. While [enabled] is false, which is during a run,
- * tapping such a chip opens the same thing.
+ * tapping such a chip opens the same thing, and tapping someone who isn't on the crew calls
+ * [onAddDuringRun] (when set) to add them, arriving then.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -33,7 +34,8 @@ fun CrewChips(
     onChange: (List<String>) -> Unit,
     enabled: Boolean,
     canEditTimes: (Person) -> Boolean = { false },
-    onEditTimes: ((Person) -> Unit)? = null
+    onEditTimes: ((Person) -> Unit)? = null,
+    onAddDuringRun: ((Person) -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Crew", style = MaterialTheme.typography.titleSmall)
@@ -44,16 +46,19 @@ fun CrewChips(
             people.forEach { person ->
                 val selected = person.id in selectedIds
                 val editable = selected && onEditTimes != null && canEditTimes(person)
+                val addable = !selected && onAddDuringRun != null
                 FilterChip(
                     selected = selected,
-                    // Stays tappable during a run when it opens the times instead.
-                    enabled = enabled || editable,
+                    // Stays tappable during a run when it opens the times, or adds someone.
+                    enabled = enabled || editable || addable,
                     onClick = {
-                        if (enabled) {
-                            val next = if (selected) selectedIds - person.id else selectedIds + person.id
-                            if (next.isNotEmpty()) onChange(next)
-                        } else {
-                            onEditTimes?.invoke(person)
+                        when {
+                            enabled -> {
+                                val next = if (selected) selectedIds - person.id else selectedIds + person.id
+                                if (next.isNotEmpty()) onChange(next)
+                            }
+                            addable -> onAddDuringRun?.invoke(person)
+                            else -> onEditTimes?.invoke(person)
                         }
                     },
                     label = { Text(person.name) },

@@ -221,6 +221,20 @@ class SharedTimerTest {
     }
 
     @Test
+    fun someoneAddedMidRunWhileAnotherJoinsKeepsBothArrivals() {
+        val before = SessionInputs(breakdown = counts, crewIds = listOf("sam"))
+        // Kim joined on the server at 1 minute; this phone added Pat (no app), arriving at 5.
+        val joined = SessionMerge.join(session().copy(inputs = before), "kim", start + minute, emptyList())!!
+        val added = before.copy(crewIds = listOf("sam", "pat"), availability = "pat:${5 * minute}::::0:")
+        val after = SessionAction.Inputs(added, before).applyTo(joined)!!.inputs
+        assertEquals(listOf("sam", "kim", "pat"), after.crewIds)
+        val times = AvailabilityCodec.decode(after.availability)
+        assertEquals(minute, times.getValue("kim").startMs)
+        assertEquals(5 * minute, times.getValue("pat").startMs)
+        assertEquals(counts, after.breakdown)
+    }
+
+    @Test
     fun someoneLeavingWhileTheCountsChangeStaysOff() {
         val before = SessionInputs(breakdown = counts, crewIds = listOf("sam", "kim"), availability = "kim:60000::::0:", unknownIds = "kim")
         val left = SessionMerge.leave(session().copy(inputs = before), "kim")!!

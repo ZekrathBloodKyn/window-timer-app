@@ -298,6 +298,27 @@ class TimerViewModel(
         if (fromCrewChips) resetChecks()
     }
 
+    /**
+     * Adds someone to the crew of the run in progress, arriving now: for a crew member
+     * without the app, who can't join the shared timer themselves. One change, shared with the
+     * crew's timer like any other, and the estimate follows. Their times can be changed after
+     * with the pencil on their chip.
+     */
+    fun addToRun(id: String) {
+        val s = current()
+        if (!s.running || id in inputs.run.crewIds) return
+        // At least 1 ms: a start of 0 means "here from the start".
+        val arrived = Availability(startMs = s.elapsedMs.coerceAtLeast(1L))
+        val times = AvailabilityCodec.decode(inputs.run.availability) + (id to arrived)
+        updateRun { it.copy(crewIds = it.crewIds + id, availability = AvailabilityCodec.encode(times)) }
+        openVisit.value?.let { visit ->
+            val known = inputs.run.crewIds.filter { pid -> people.value.any { it.id == pid } }
+            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
+        }
+        retimeFromAvailability()
+        people.value.firstOrNull { it.id == id }?.let { toast("${it.name} added, arriving now") }
+    }
+
     /** New arrival and leaving times; while running, the estimate follows them. */
     fun setAvailability(map: Map<String, Availability>) {
         updateRun { it.copy(availability = AvailabilityCodec.encode(map)) }
