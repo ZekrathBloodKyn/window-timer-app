@@ -8,7 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
- * Version 13 to 14, readying the data to be shared between phones (SYNC_PLAN.md, step 2):
+ * Version 13 to 14, readying the data to be shared between phones (docs/sync-decisions.md):
  *
  * - Every shared table's numeric id becomes a text one (see [Ids]), and every reference to
  *   it is rewritten: columns, ids inside text (breakdowns, per-type paces), and the settings

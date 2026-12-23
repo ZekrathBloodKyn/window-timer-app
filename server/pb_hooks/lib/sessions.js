@@ -1,4 +1,4 @@
-// The shared timer's rules: one running or paused session per job. See SYNC_PLAN.md, step 4.
+// The shared timer's rules: one running or paused session per job. See docs/sync-decisions.md.
 const edits = require(`${__hooks}/lib/edits.js`)
 
 const ACTIVE = ["running", "paused"]
