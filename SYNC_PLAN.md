@@ -392,8 +392,12 @@ In progress. Built: `timer/SharedSession.kt` (the record, its clock, actions wor
 again on a newer copy, joining and leaving), `data/sync/SessionClient.kt` and
 `data/sync/Realtime.kt` (the server), `timer/SessionLink.kt` (following the timer from the
 service), and the Timer screen's join card and sharing line. Checked: `SharedTimerTest`
-(JVM) and `SessionServerTest` against a real PocketBase on the emulator. Still to do: the
-two-device check. Where it differs from the plan below:
+(JVM), `SessionServerTest` against a real PocketBase on the emulator, and `TwoDeviceTest`
+between the emulator (an admin) and a real phone (a member; a moto g(7) play on Android 9)
+through one server (`server/tests/two-device.sh`). Still to do: the hands-on check on two
+phones against the real server (`SYNC_DEVICE_CHECK.md`), for what the test can't see: the
+alerts sounding together, the screens, and real network drops. Where it differs from the
+plan below:
 
 - Sessions are keyed by the job's **name**, so a phone that typed the name without saving
   the job still meets the crew's timer.
@@ -405,6 +409,21 @@ two-device check. Where it differs from the plan below:
   starting its job again cancels it, and the join card doesn't offer it.
 - The notification has Pause and Resume, so a locked phone can be used without opening the app.
 - The two-device check is written up in `SYNC_DEVICE_CHECK.md`.
+- **A change to the inputs carries what it was made from**, and only its differences are
+  applied to the latest copy, also when it's sent again after a 409: who was added to or
+  taken off the crew, the times of the people whose times changed, who has "times unknown"
+  on, and the counts and address if they changed on that phone. Replacing everything lost a
+  member's join when the admin changed the counts at the same moment.
+- The Timer screen sends its crew and times only to a run it started, as changes to what
+  the run began with; a joined run keeps the crew's.
+
+`TwoDeviceTest` found both of those, and a crash: the Timer screen looked for crew timers to
+join on the main thread, which Android stops as soon as the app is signed in. Its steps:
+joining (the clocks within 2 s), pause and resume both ways, a new estimate, finishing with
+one run, a member's discard leaving and the starter's cancelling, an offline start joining
+automatically and keeping separate, new people and jobs arriving by sync, pause and resume
+from the locked member's notification, and both phones finishing at the same moment. Each
+side waits for the other's change to reach it rather than for a state that may last a moment.
 
 ### `sessions` fields
 
@@ -467,7 +486,10 @@ two-device check. Where it differs from the plan below:
 - JVM tests for joining late and reapplying an action after a version clash.
 - An on-device check with two devices: the emulator, plus a second emulator or the phone.
   Cover start on one and join on the other, pause from the locked one, finish from both at
-  once, and cancel by a non-starter refused.
+  once, and cancel by a non-starter refused. Done as `TwoDeviceTest` (see above). Two
+  phones finishing within a few milliseconds is covered by `SessionServerTest`'s second
+  finish from the same old copy; over a network the test's two finishes land about 0.1 s
+  apart, so the second phone finds the timer finished and sends its run with the data sync.
 
 ## Working rules for Claude Code
 

@@ -3,6 +3,10 @@
 The last check for SYNC_PLAN step 4. Two phones, called **A** and **B** below, each with
 the `sync` build, signed in to the server as different accounts.
 
+`server/tests/two-device.sh` already runs most of these steps automatically, against a
+throwaway server. This check is for what it can't see: the real server and network, the
+screens, and the alerts sounding together.
+
 ## Before you start
 
 - [ ] The server is up over HTTPS (`server/README.md`), with two accounts: **A** an admin,

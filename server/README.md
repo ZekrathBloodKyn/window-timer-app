@@ -268,6 +268,25 @@ server/tests/app-sync.sh
 
 It refuses to run on a real phone, as it replaces the installed app.
 
+The shared timer between two devices is tested by `tests/two-device.sh`: the emulator is an
+admin and a real phone, plugged in with USB debugging on, is a member. The server runs in
+the emulator as above and the phone reaches it through `adb reverse`. Both run
+`TwoDeviceTest` at once and print each step as it goes:
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest   # from the repo root
+adb devices                                                  # the phone's serial
+server/tests/two-device.sh <phone serial>
+```
+
+It refuses a phone that already has the app, so a real install's data can't be lost. It
+wakes and unlocks the phone (a swipe lock screen; not a PIN), keeps it awake while plugged
+in, and afterwards removes the app and test app from the phone and puts the setting back.
+After every run it prints the server's refusals with their reasons; after a failure, or
+with `TWO_DEVICE_FULL_LOG=1`, every request to timers and batches with its time. A member
+being refused a cancel (then leaving) and a job name clash (then merged by name) are
+expected there.
+
 The tests don't cover the front ends. To check one for real, open `https://<hostname>/_/`
 over mobile data on each public hostname (refused) and over Tailscale or the LAN on a home
 hostname (opens), and check the addresses in **Logs** (see "Choose front ends").

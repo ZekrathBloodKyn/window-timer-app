@@ -11,6 +11,7 @@ run, then put back. The app is removed from the phone afterwards; on the emulato
 is cleared. The exit status is 0 only if both sides pass.
 """
 import json
+import os
 import secrets
 import subprocess
 import sys
@@ -190,7 +191,7 @@ try:
             print("".join(l for l in out.splitlines(True) if f"[{role}]" not in l and not l.startswith("\tat androidx")))
     print(f"Took {int(time.time() - started)} s")
     status = 0 if all(passed.values()) else 1
-    print_server_log(root, everything=bool(status))
+    print_server_log(root, everything=bool(status) or os.environ.get("TWO_DEVICE_FULL_LOG") == "1")
 finally:
     # ------------------------------------------------------------ put everything back
     adb(PHONE, "reverse", "--remove", f"tcp:{PORT}", capture_output=True)

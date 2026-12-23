@@ -1,5 +1,6 @@
 package dev.wolsey.windowtimer
 
+import android.app.NotificationManager
 import android.content.Intent
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -16,6 +17,7 @@ import dev.wolsey.windowtimer.data.sync.EditClock
 import dev.wolsey.windowtimer.data.sync.SessionClient
 import dev.wolsey.windowtimer.data.sync.Sync
 import dev.wolsey.windowtimer.data.sync.SyncAccount
+import dev.wolsey.windowtimer.timer.SessionAction
 import dev.wolsey.windowtimer.timer.SessionClock
 import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.SessionStatus
@@ -55,6 +57,7 @@ class TwoDeviceTest {
     private val checkJob get() = "Check $tag"
     private val discardJob get() = "Discard $tag"
     private val offlineJob get() = "Offline $tag"
+    private val bothJob get() = "Both $tag"
 
     // ---------------------------------------------------------------- the admin's phone
 
@@ -118,6 +121,22 @@ class TwoDeviceTest {
             assertTrue(PersonStore.save(context, Person("Pat $tag", 20, 18)))
             JobStore.save(context, Job("Job $tag", 12, 8, System.currentTimeMillis()))
             syncUntil("Pat and the new job to be sent") { AppDatabase.get(context).syncDao().dirtyCount() == 0 }
+        }
+
+        step("9. The locked member pauses and resumes; then both finish at once") {
+            val id = startShared(bothJob, me)
+            awaitCrew(2, "the member joining", LONG_MS)
+            seenYou()
+            await("the member's pause", LONG_MS) { TimerService.paused }
+            seenYou(PAUSE_SEEN_MS)
+            await("the member's resume") { !TimerService.paused && current().pausedTotalMs > 0 }
+            // The moment to finish, on the shared clock, sent to the member as the address.
+            val at = EditClock.now() + 8_000
+            val now = current().inputs
+            SessionLink.act(context, SessionAction.Inputs(now.copy(address = "$FINISH_AT$at"), now))
+            await("the member to have the moment") { serverCopy(id)?.inputs?.address == "$FINISH_AT$at" }
+            finishAt(at, ADMIN_BOTH_MS)
+            assertOneRunLikeTheServers(id)
         }
     }
 
@@ -198,6 +217,31 @@ class TwoDeviceTest {
                         JobStore.jobs(context).first().any { it.name == "Job $tag" }
             }
         }
+
+        step("9. Pause and resume from the notification, locked; then both finish at once") {
+            val offer = awaitOffer(bothJob)
+            join(offer, me)
+            awaitSeen()
+            shell("input keyevent KEYCODE_SLEEP")
+            try {
+                notificationAction("Pause").send()
+                await("the server to have the pause") { serverCopy(offer.id)?.status == SessionStatus.PAUSED }
+                await("the notification to offer Resume") { notificationActionOrNull("Resume") != null }
+                await("the admin to see the pause") { TimerService.totalMs == PAUSE_SEEN_MS }
+                notificationAction("Resume").send()
+                await("the server to have the resume") { serverCopy(offer.id)?.status == SessionStatus.RUNNING }
+            } finally {
+                shell("input keyevent KEYCODE_WAKEUP")
+                shell("wm dismiss-keyguard")
+            }
+            var at = 0L
+            await("the admin's moment to finish") {
+                at = current().inputs.address.removePrefix(FINISH_AT).toLongOrNull() ?: 0L
+                at > 0
+            }
+            finishAt(at, MEMBER_BOTH_MS)
+            assertOneRunLikeTheServers(offer.id)
+        }
     }
 
     // ---------------------------------------------------------------- steps
@@ -249,13 +293,50 @@ class TwoDeviceTest {
      * Tells the member this phone has seen them on the crew, with a new estimate, so they
      * don't leave before then: they'd be on it too briefly to be sure of seeing.
      */
-    private suspend fun seenYou() {
+    private suspend fun seenYou(signal: Long = SEEN_MS) {
         service(TimerService.ACTION_RETIME) {
-            putExtra(TimerService.EXTRA_TOTAL_MS, SEEN_MS)
-            putExtra(TimerService.EXTRA_INTERIOR_MS, SEEN_MS / 3)
+            putExtra(TimerService.EXTRA_TOTAL_MS, signal)
+            putExtra(TimerService.EXTRA_INTERIOR_MS, signal / 3)
         }
         val id = current().id
-        await("the server to have the new estimate") { serverCopy(id)?.totalMs == SEEN_MS }
+        await("the server to have the new estimate") { serverCopy(id)?.totalMs == signal }
+    }
+
+    /** Finishes with [actualMs] when the shared clock reaches [at], as the other phone does too. */
+    private suspend fun finishAt(at: Long, actualMs: Long) {
+        val wait = at - EditClock.now()
+        assertTrue("Only ${wait} ms left to the moment to finish", wait > 0)
+        delay(wait)
+        finish(actualMs)
+    }
+
+    /**
+     * Both phones finished timer [id] at once: it's finished, there's one run for it, and
+     * once synced this phone's copy is the server's, whichever phone's that was.
+     */
+    private suspend fun assertOneRunLikeTheServers(id: String) {
+        await("the server to have the finish") { serverCopy(id)?.status == SessionStatus.FINISHED }
+        var serverActual = 0L
+        syncUntil("this phone's run to match the server's", LONG_MS) {
+            serverActual = Sync.server(context)?.let { (api, _) -> api.get("runs", id) }?.optLong("actualMs") ?: 0L
+            serverActual > 0 && AppDatabase.get(context).runDao().getById(id)?.toRun()?.actualMs == serverActual
+        }
+        assertTrue("A run from neither phone", serverActual == ADMIN_BOTH_MS || serverActual == MEMBER_BOTH_MS)
+        assertEquals(1, runsFor(bothJob).size)
+    }
+
+    private fun notificationActionOrNull(label: String) =
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .flatMap { it.notification.actions?.toList().orEmpty() }
+            .firstOrNull { it.title == label }?.actionIntent
+
+    private fun notificationAction(label: String) =
+        notificationActionOrNull(label) ?: throw AssertionError("The notification has no $label")
+
+    private fun shell(command: String) {
+        // Read to the end, which is when the command has finished.
+        val out = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(out).use { it.readBytes() }
     }
 
     /** Waits for the admin's [seenYou]. */
@@ -361,6 +442,10 @@ class TwoDeviceTest {
         const val TAG = "TwoDeviceTest"
         const val ESTIMATE_MS = 3_600_000L
         const val SEEN_MS = 4_500_000L
+        const val PAUSE_SEEN_MS = 4_800_000L
+        const val ADMIN_BOTH_MS = 1_500_000L
+        const val MEMBER_BOTH_MS = 1_200_000L
+        const val FINISH_AT = "finish at "
         const val RETIMED_MS = 5_400_000L
         const val MEMBER_ACTUAL_MS = 1_800_000L
         const val ADMIN_ACTUAL_MS = 900_000L
