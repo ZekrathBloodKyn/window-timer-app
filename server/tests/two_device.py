@@ -5,6 +5,10 @@ app_sync.py. The phone reaches it through two adb hops: `adb reverse` sends the 
 18090 to this computer, and `adb forward` sends this computer's port 18090 into the emulator.
 Both devices then use http://127.0.0.1:18090, which debug builds allow.
 
+With --dev, it uses the dev server on this computer (scripts/dev.sh) and its accounts
+instead: the emulator reaches it through `adb reverse`, and the phone too, or with
+--member-url https://<dev tunnel hostname> through the Cloudflare Tunnel, over the internet.
+
 Both sides run at once; each waits for what the other does, as a crew's phones would. The
 phone is woken, unlocked (a swipe-only lock screen) and kept awake while plugged in for the
 run, then put back. The app is removed from the phone afterwards; on the emulator its data
@@ -23,16 +27,28 @@ import urllib.request
 
 PB, SERVER, ROOT = sys.argv[1], sys.argv[2], sys.argv[3]
 if len(sys.argv) < 5:
-    sys.exit("Usage: server/tests/two-device.sh <phone serial>")
+    sys.exit("Usage: server/tests/two-device.sh <phone serial> [--dev [--member-url https://...]]")
 PHONE = sys.argv[4]
-SUPERUSER = ("root@test.local", "root-password-123")
-PASSWORD = "crew-password-123"
+DEV = "--dev" in sys.argv
+MEMBER_URL = sys.argv[sys.argv.index("--member-url") + 1] if "--member-url" in sys.argv else None
+if MEMBER_URL and not DEV:
+    sys.exit("--member-url needs --dev: the throwaway server is only on this computer.")
+if DEV:
+    with open(f"{SERVER}/.dev/accounts.env") as f:
+        ACCOUNTS = dict(l.strip().split("=", 1) for l in f if "=" in l)
+    SUPERUSER = (ACCOUNTS["SUPERUSER_EMAIL"], ACCOUNTS["SUPERUSER_PASSWORD"])
+    EMAILS = {"admin": ACCOUNTS["ADMIN_EMAIL"], "member": ACCOUNTS["MEMBER_EMAIL"]}
+    PASSWORDS = {"admin": ACCOUNTS["ADMIN_PASSWORD"], "member": ACCOUNTS["MEMBER_PASSWORD"]}
+else:
+    SUPERUSER = ("root@test.local", "root-password-123")
+    EMAILS = {"admin": "admin@test.local", "member": "member@test.local"}
+    PASSWORDS = {"admin": "crew-password-123", "member": "crew-password-123"}
 APP = "dev.wolsey.windowtimer"
 APK = f"{ROOT}/app/build/outputs/apk/debug/app-debug.apk"
 TEST_APK = f"{ROOT}/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 RUNNER = f"{APP}.test/androidx.test.runner.AndroidJUnitRunner"
 REMOTE = f"/data/local/tmp/wt-two-device-{secrets.token_hex(4)}"
-PORT = 18090
+PORT = 8090 if DEV else 18090
 URL = f"http://127.0.0.1:{PORT}"
 TAG = secrets.token_hex(3)
 TIMEOUT_S = 15 * 60
@@ -102,18 +118,34 @@ for apk in (APK, TEST_APK):
         sys.exit(f"Missing {apk}. Build first: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest")
 try:
     urllib.request.urlopen(URL + "/api/health", timeout=1)
-    sys.exit(f"Something on this computer already answers on port {PORT}; stop it first.")
+    if not DEV:
+        sys.exit(f"Something on this computer already answers on port {PORT}; stop it first.")
 except (urllib.error.URLError, OSError):
-    pass
+    if DEV:
+        sys.exit(f"The dev server isn't answering on {URL}: server/scripts/dev.sh up")
 
 print(f"Admin: {EMU} ({shell(EMU, 'getprop ro.product.model')}, Android {shell(EMU, 'getprop ro.build.version.release')})")
 print(f"Member: {PHONE} ({shell(PHONE, 'getprop ro.product.model')}, Android {shell(PHONE, 'getprop ro.build.version.release')})")
+print(f"Server: {'the dev server, ' + URL if DEV else 'a throwaway one in the emulator'}"
+      + (f"; the member through {MEMBER_URL}" if MEMBER_URL else ""))
 print(f"Run tag: {TAG}\n")
 
-stay_on = shell(PHONE, "settings get global stay_on_while_plugged_in")
-status = 1
-try:
-    # ------------------------------------------------------------ the server, in the emulator
+def use_dev_server():
+    """The dev server on this computer, reached by adb reverse (or the phone through the
+    tunnel), with its own accounts. Returns the superuser's token."""
+    adb(EMU, "reverse", f"tcp:{PORT}", f"tcp:{PORT}", check=True, capture_output=True)
+    if not MEMBER_URL:
+        adb(PHONE, "reverse", f"tcp:{PORT}", f"tcp:{PORT}", check=True, capture_output=True)
+    code, body = call("POST", "/api/collections/_superusers/auth-with-password",
+                      {"identity": SUPERUSER[0], "password": SUPERUSER[1]})
+    if code != 200:
+        sys.exit(f"Superuser sign-in to the dev server refused: {code} {body}")
+    return body["token"]
+
+
+def start_throwaway_server():
+    """PocketBase inside the emulator, reached from here by adb forward and from the phone by
+    adb reverse, with fresh accounts. Returns the superuser's token."""
     shell(EMU, f"mkdir -p {REMOTE}")
     for path in (PB, f"{SERVER}/pb_migrations", f"{SERVER}/pb_hooks"):
         adb(EMU, "push", path, f"{REMOTE}/", check=True, capture_output=True)
@@ -134,12 +166,19 @@ try:
         sys.exit("PocketBase didn't start in the emulator:\n" + shell(EMU, f"cat {REMOTE}/log"))
     root = call("POST", "/api/collections/_superusers/auth-with-password",
                 {"identity": SUPERUSER[0], "password": SUPERUSER[1]})[1]["token"]
-    for email, role in (("admin@test.local", "admin"), ("member@test.local", "member")):
+    for role, email in EMAILS.items():
         result = call("POST", "/api/collections/users/records",
-                      {"email": email, "password": PASSWORD, "passwordConfirm": PASSWORD, "role": role}, root)
+                      {"email": email, "password": PASSWORDS[role], "passwordConfirm": PASSWORDS[role], "role": role}, root)
         if result[0] != 200:
             sys.exit(f"Couldn't make {email}: {result}")
+    return root
 
+
+stay_on = shell(PHONE, "settings get global stay_on_while_plugged_in")
+status = 1
+try:
+    # ------------------------------------------------------------ the server
+    root = use_dev_server() if DEV else start_throwaway_server()
     # ------------------------------------------------------------ the app on both
     for serial in (EMU, PHONE):
         adb(serial, "install", "-r", "-t", APK, check=True, capture_output=True)
@@ -155,8 +194,8 @@ try:
     def side(serial, role, results):
         cmd = ["adb", "-s", serial, "shell", "am", "instrument", "-w",
                "-e", "class", f"{APP}.TwoDeviceTest#{role}Side",
-               "-e", "role", role, "-e", "server", URL, "-e", "tag", TAG,
-               "-e", f"{role}Email", f"{role}@test.local", "-e", "password", PASSWORD, RUNNER]
+               "-e", "role", role, "-e", "server", MEMBER_URL if role == "member" and MEMBER_URL else URL,
+               "-e", "tag", TAG, "-e", f"{role}Email", EMAILS[role], "-e", "password", PASSWORDS[role], RUNNER]
         out = []
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         for line in proc.stdout:
@@ -195,11 +234,12 @@ try:
 finally:
     # ------------------------------------------------------------ put everything back
     adb(PHONE, "reverse", "--remove", f"tcp:{PORT}", capture_output=True)
-    adb(EMU, "forward", "--remove", f"tcp:{PORT}", capture_output=True)
+    adb(EMU, "reverse" if DEV else "forward", "--remove", f"tcp:{PORT}", capture_output=True)
     for package in (f"{APP}.test", APP):
         adb(PHONE, "uninstall", package, capture_output=True)
     shell(PHONE, f"settings put global stay_on_while_plugged_in {stay_on if stay_on.isdigit() else 0}")
     adb(EMU, "uninstall", f"{APP}.test", capture_output=True)
     shell(EMU, f"pm clear {APP}")
-    shell(EMU, f"for p in $(pidof pocketbase); do grep -q {REMOTE} /proc/$p/cmdline && kill $p; done; sleep 1; rm -rf {REMOTE}")
+    if not DEV:
+        shell(EMU, f"for p in $(pidof pocketbase); do grep -q {REMOTE} /proc/$p/cmdline && kill $p; done; sleep 1; rm -rf {REMOTE}")
 sys.exit(status)

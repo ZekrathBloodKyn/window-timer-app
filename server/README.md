@@ -210,10 +210,14 @@ newer than two days. To make a backup now: dashboard → **Settings → Backups 
 
 ```sh
 docker compose stop pocketbase
-docker run --rm -v window-timer_pb_data:/data -v /mnt/other-disk/window-timer-backups:/b:ro alpine \
+docker run --rm --user 10001:10001 -v window-timer_pb_data:/data -v /mnt/other-disk/window-timer-backups:/b:ro alpine \
   sh -c 'cd /data && rm -f data.db* auxiliary.db* && unzip -o /b/<backup>.zip'
 docker compose start pocketbase
 ```
+
+`--user 10001:10001` is PocketBase's own user in the image: restored as root, the files can't
+be written and PocketBase won't start ("attempt to write a readonly database"). The backup
+file must be readable by that user (`chmod a+r` it if not).
 
 Test a restore once when you set the server up, on a copy (a second checkout with its own
 `.env` and a different project name), so you know the steps work.
@@ -245,6 +249,58 @@ upgrade on purpose:
 
 Caddy upgrades the same way: change `CADDY_VERSION` in `caddy/Dockerfile` and rebuild. The
 tunnel: change the `cloudflared` image tag in `docker-compose.yml`.
+
+## Dev server
+
+For development, the same image runs on your own computer, separate from production:
+
+```sh
+sudo pacman -S --needed docker docker-compose      # Arch; once
+sudo systemctl enable --now docker.service
+server/scripts/dev.sh up
+```
+
+`dev.sh` runs it under its own Compose project (`window-timer-dev`), so its data never mixes
+with a real server's. The first `up` writes `.env.dev` and makes a superuser, an admin and a
+member with random passwords, kept in `.dev/accounts.env` (`dev.sh accounts`). Neither file
+is committed. `dev.sh down` stops it and keeps the data; `dev.sh reset` deletes it.
+
+Phones and emulators plugged in reach it as `http://127.0.0.1:8090` after `dev.sh reverse`
+(run by `up` too). Debug builds accept that address; nothing else over plain HTTP.
+
+### The dev tunnel
+
+To try the real path (HTTPS, Cloudflare, the caller's address, the live connection), give
+the dev server a tunnel of its own. Never reuse the production tunnel's token.
+
+1. **Zero Trust → Networks → Tunnels → Create a tunnel** (cloudflared), named for example
+   `window-timer-dev`. Copy its token into `TUNNEL_TOKEN` in `.env.dev`.
+2. Add a public hostname, for example `timer-dev.example.com`, with service
+   `http://pocketbase:8090`.
+3. Add the same WAF rule as production for that hostname (above). Without it PocketBase still
+   refuses superuser sign-in from outside `PB_SUPERUSER_IPS`, but the rule keeps the
+   dashboard from being reached at all.
+4. `server/scripts/dev.sh up tunnel`, then check it from this computer:
+
+   ```sh
+   python3 -I server/tests/tunnel_check.py https://timer-dev.example.com
+   ```
+
+   It checks the certificate, that the dashboard and superuser sign-in are refused through
+   the tunnel, that PocketBase records your real public address (also against a forged
+   `X-Forwarded-For`), and how long a quiet live connection lasts before Cloudflare cuts it.
+
+While the tunnel is up the dev server is on the internet: its accounts' passwords are random
+for that reason. `dev.sh up` without `tunnel` stops the tunnel again.
+
+The two-device test can use the dev server, with the phone going through the tunnel:
+
+```sh
+server/tests/two-device.sh <phone serial> --dev --member-url https://timer-dev.example.com
+```
+
+The emulator always reaches it through `adb reverse` (a test run on Android 17 can only use
+the loopback), and without `--member-url` the phone does too.
 
 ## Tests
 

@@ -1,2 +1,4 @@
 .env
 .cache/
+.env.dev
+.dev/
