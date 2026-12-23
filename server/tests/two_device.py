@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PB, SERVER, ROOT = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -55,6 +56,24 @@ def call(method, path, body=None, token=None):
             return r.status, json.loads(r.read() or b"null")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode(errors="replace")
+
+
+def print_server_log(token, everything):
+    """The server's refusals, with their reasons, or with [everything] its requests to
+    timers and batches too, with their times."""
+    time.sleep(3)  # PocketBase writes its log in batches
+    wanted = "data.url ~ '/sessions/' || data.url ~ '/batch' || level > 0" if everything else "level > 0"
+    code, body = call("GET", "/api/logs?perPage=500&sort=created&filter=" + urllib.parse.quote(wanted), token=token)
+    if code != 200:
+        print(f"Couldn't read the server log: {code} {body}")
+        return
+    print("Server log (timers, batches and errors):" if everything else "Server errors:")
+    for item in body.get("items", []):
+        d = item.get("data", {})
+        line = f"  {item['created'][11:23]} {d.get('method', '')} {d.get('url', item.get('message', ''))} {d.get('status', '')} by {d.get('auth', '')}:{d.get('userIP', '')}"
+        if d.get("error") or d.get("details"):
+            line += f"\n      {d.get('error', '')} {d.get('details', '')}"
+        print(line)
 
 
 # ---------------------------------------------------------------- which devices
@@ -171,8 +190,7 @@ try:
             print("".join(l for l in out.splitlines(True) if f"[{role}]" not in l and not l.startswith("\tat androidx")))
     print(f"Took {int(time.time() - started)} s")
     status = 0 if all(passed.values()) else 1
-    if status:
-        print("Server log (errors):\n" + shell(EMU, f"grep -A3 ERROR {REMOTE}/log | tail -40"))
+    print_server_log(root, everything=bool(status))
 finally:
     # ------------------------------------------------------------ put everything back
     adb(PHONE, "reverse", "--remove", f"tcp:{PORT}", capture_output=True)

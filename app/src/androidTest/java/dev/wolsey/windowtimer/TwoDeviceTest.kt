@@ -136,10 +136,13 @@ class TwoDeviceTest {
         }.let { id ->
             step("2. Pause here") {
                 service(TimerService.ACTION_PAUSE)
-                await("the server to have the pause") { serverCopy(id)?.status == SessionStatus.PAUSED }
+                await("this phone to pause") { TimerService.paused }
             }
             step("3. The admin's resume reaches this phone") {
+                // The admin resumes only once the pause has reached it, so this also shows the
+                // pause got there: the server may be running again before this phone looks.
                 await("this phone to resume") { !TimerService.paused }
+                assertEquals(SessionStatus.RUNNING, serverCopy(id)?.status)
             }
             step("4. The admin's new estimate reaches this phone") {
                 await("the new estimate here") { TimerService.totalMs == RETIMED_MS }
