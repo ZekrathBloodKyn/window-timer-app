@@ -69,7 +69,12 @@ make_accounts() {
   if [ ! -f "$ACCOUNTS" ]; then
     mkdir -p "$DEV"; chmod 700 "$DEV"
     umask 077
-    pw() { python3 -c 'import secrets; print(secrets.token_urlsafe(18))'; }
+    # Easy to type on a phone: four groups of five lowercase letters and digits, starting
+    # with a letter (about 100 bits).
+    pw() { python3 -c 'import secrets, string as s; a = s.ascii_lowercase + s.digits
+g = [secrets.choice(s.ascii_lowercase) + "".join(secrets.choice(a) for _ in range(4))]
+g += ["".join(secrets.choice(a) for _ in range(5)) for _ in range(3)]
+print("-".join(g))'; }
     cat > "$ACCOUNTS" <<EOF
 SUPERUSER_EMAIL=root@dev.local
 SUPERUSER_PASSWORD=$(pw)
@@ -81,7 +86,7 @@ EOF
   fi
   # shellcheck disable=SC1090
   . "$ACCOUNTS"
-  compose exec -T pocketbase /pb/pocketbase superuser upsert "$SUPERUSER_EMAIL" "$SUPERUSER_PASSWORD" --dir /pb/pb_data >/dev/null
+  compose exec -T pocketbase /pb/pocketbase superuser upsert --dir /pb/pb_data -- "$SUPERUSER_EMAIL" "$SUPERUSER_PASSWORD" >/dev/null
   URL="$URL" python3 -I - "$ACCOUNTS" <<'EOF'
 import json, os, sys, urllib.error, urllib.parse, urllib.request
 acc = dict(l.strip().split("=", 1) for l in open(sys.argv[1]) if "=" in l)
