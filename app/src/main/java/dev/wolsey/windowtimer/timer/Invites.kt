@@ -38,6 +38,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -280,7 +281,7 @@ object Invites {
     }
 
     /** Brings the invites on the server in line with the plan, and notes any declines. */
-    suspend fun reconcile(context: Context, api: PocketBase, auth: Auth) = mutex.withLock {
+    suspend fun reconcile(context: Context, api: PocketBase, auth: Auth) = withContext(Dispatchers.IO) { mutex.withLock {
         var plan = plan(context)
         // The run ended while the app was closed.
         if (plan.started && !TimerService.running && ActiveRun.loadService(context) == null) {
@@ -334,6 +335,7 @@ object Invites {
                 }
             }
         }
+        }
     }
 
     // ---------------------------------------------------------------- receiving
@@ -342,7 +344,7 @@ object Invites {
      * Reads the invites to this phone's person from the server, for the screen and [watch].
      * Leaves out any declined here, and any too old to matter.
      */
-    suspend fun refreshIncoming(context: Context, api: PocketBase, auth: Auth): List<Incoming> {
+    suspend fun refreshIncoming(context: Context, api: PocketBase, auth: Auth): List<Incoming> = withContext(Dispatchers.IO) {
         val invites = InviteClient(api).toMe(auth.userId, EditClock.now() - InviteRules.LIFETIME_MS)
         val declined = idSet(context, "declined")
         val handled = handledMap(context)
@@ -351,7 +353,7 @@ object Invites {
         val list = invites.filter { it.id !in declined }
             .map { Incoming(it, names[it.from], handled[it.id]) }
         _incoming.value = list
-        return list
+        list
     }
 
     /** Invites still to act on: not joined, asked about or over. */
@@ -473,9 +475,9 @@ object Invites {
     }
 
     /** Sends the "Not me"s that haven't reached the server yet. */
-    suspend fun sendDeclines(context: Context, api: PocketBase, auth: Auth) {
+    suspend fun sendDeclines(context: Context, api: PocketBase, auth: Auth): Unit = withContext(Dispatchers.IO) {
         val ids = idSet(context, "to_send")
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return@withContext
         val client = InviteClient(api)
         for (id in ids) {
             try {
