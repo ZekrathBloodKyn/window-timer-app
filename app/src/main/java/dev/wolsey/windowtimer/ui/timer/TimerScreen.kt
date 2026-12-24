@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.TypeCount
+import dev.wolsey.windowtimer.timer.Invites
 import dev.wolsey.windowtimer.timer.NOT_HERE_MS
 import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.TimerService
@@ -58,12 +59,15 @@ fun TimerScreen(
     val crews by viewModel.crews.collectAsStateWithLifecycle()
     val sharing by viewModel.sharing.collectAsStateWithLifecycle()
     val joinable by viewModel.joinable.collectAsStateWithLifecycle()
+    val incoming by viewModel.incoming.collectAsStateWithLifecycle()
+    val joinedFromInvite by viewModel.joinedFromInvite.collectAsStateWithLifecycle()
     // What's typed is read straight from the ViewModel, so text fields never lag behind.
     val inputs = viewModel.inputs
     val run = inputs.run
     val running = state.running
 
     var confirmCancel by remember { mutableStateOf(false) }
+    var confirmNotMe by remember { mutableStateOf<String?>(null) }
     var showFinish by remember { mutableStateOf(false) }
     var finishElapsedMs by remember { mutableLongStateOf(0L) }
     var counterFor by remember { mutableStateOf<Pair<String, WindowKind>?>(null) }
@@ -105,6 +109,12 @@ fun TimerScreen(
     ) {
         TimerHeader(onOpenSettings, onOpenJobs, onOpenHistory, onOpenRoute)
 
+        InviteCards(
+            // Before a run: those still to start or join. During one: those it had to ask about.
+            invites = incoming.filter { if (running) it.handled == Invites.Handled.ASKED else it.handled == null },
+            running = running,
+            onNotMe = viewModel::notMe
+        )
         if (!running) JoinCrewTimers(joinable, viewModel::joinCrewTimer)
 
         ModeChips(
@@ -205,7 +215,11 @@ fun TimerScreen(
             state.interiorCount, state.exteriorCount
         )
         ClockText(state.isStopwatch, running, state.paused, state.canStart, state.elapsedMs, state.total)
-        if (running) SharingLine(sharing, viewModel::keepSeparate)
+        if (running) SharingLine(
+            sharing,
+            viewModel::keepSeparate,
+            onNotMe = joinedFromInvite?.let { id -> { confirmNotMe = id } }
+        )
         if (!state.isStopwatch) MarkList(
             marks = state.marks,
             windows = state.windows,
@@ -240,6 +254,17 @@ fun TimerScreen(
         } else {
             DiscardRunDialog(onDiscard = onDiscard, onKeep = { confirmCancel = false })
         }
+    }
+
+    confirmNotMe?.let { id ->
+        DiscardSharedRunDialog(
+            canCancel = false,
+            onDiscard = {
+                confirmNotMe = null
+                viewModel.notMe(id)
+            },
+            onKeep = { confirmNotMe = null }
+        )
     }
 
     @Suppress("AssignedValueIsNeverRead")

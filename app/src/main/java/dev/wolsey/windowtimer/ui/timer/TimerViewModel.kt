@@ -27,10 +27,13 @@ import dev.wolsey.windowtimer.data.store.PersonStore
 import dev.wolsey.windowtimer.data.store.SavedCrewStore
 import dev.wolsey.windowtimer.data.store.TypeStore
 import dev.wolsey.windowtimer.data.store.VisitStore
+import dev.wolsey.windowtimer.data.sync.SyncAccount
 import dev.wolsey.windowtimer.timer.ActiveRun
 import dev.wolsey.windowtimer.timer.Availability
 import dev.wolsey.windowtimer.timer.AvailabilityCodec
 import dev.wolsey.windowtimer.timer.IntervalSettings
+import dev.wolsey.windowtimer.timer.InviteRules
+import dev.wolsey.windowtimer.timer.Invites
 import dev.wolsey.windowtimer.timer.SessionAction
 import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.TimerService
@@ -144,6 +147,12 @@ class TimerViewModel(
     private var startedHere = false
     val joinable: StateFlow<List<JoinOffer>> = _joinable
 
+    /** Invites to this phone's person, to runs on other phones. */
+    val incoming: StateFlow<List<Invites.Incoming>> = Invites.incoming
+
+    /** The invite whose run this phone joined, while that run lasts. */
+    val joinedFromInvite: StateFlow<String?> = Invites.joinedFrom
+
     init {
         // Poll the service only while the screen's state is being watched.
         viewModelScope.launch {
@@ -159,9 +168,23 @@ class TimerViewModel(
             service.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
                 while (watched) {
                     _joinable.value = if (TimerService.running) emptyList()
-                    else SessionLink.activeSessions(app).map { s ->
-                        JoinOffer(s, people.value.firstOrNull { it.userId == s.startedBy && s.startedBy.isNotEmpty() }?.name)
-                    }
+                    else SessionLink.activeSessions(app)
+                        // One this phone is invited to joins by itself.
+                        .filter { s -> Invites.unhandled().none { InviteRules.sameJob(it.invite.jobName, s.jobName) || it.invite.sessionId == s.id } }
+                        .map { s ->
+                            JoinOffer(s, people.value.firstOrNull { it.userId == s.startedBy && s.startedBy.isNotEmpty() }?.name)
+                        }
+                    delay(JOIN_POLL_MS)
+                }
+            }
+        }
+        // Invites, both ways, while the screen is watched.
+        viewModelScope.launch {
+            service.subscriptionCount.map { it > 0 }.distinctUntilChanged().collectLatest { watched ->
+                while (watched) {
+                    Invites.poll(app)
+                    takeDeclines()
+                    if (Invites.unhandled().isNotEmpty() && !TimerService.waiting) Invites.startWaiting(app)
                     delay(JOIN_POLL_MS)
                 }
             }
@@ -226,6 +249,11 @@ class TimerViewModel(
         RunInputs.save(app, inputs.run)
         // Only for a run this screen started: one joined, or started elsewhere, keeps its own.
         if (startedHere) SessionLink.shareStartInputs(app, inputs.run.toSession())
+        // Whoever was invited is told which shared timer to join: for a run started here,
+        // everyone with an account on its crew. Joining someone else's run, this phone's own
+        // invites are for a run that won't start.
+        if (startedHere) SessionLink.runId()?.let { id -> Invites.runStarted(app, id, inputs.run.jobName, inputs.run.crewIds) }
+        else Invites.forgetPlan(app)
         // A run just joined: what's entered here is still this phone's own until the shared
         // crew and counts arrive, and they re-estimate when they do.
         val shared = SessionLink.current(app)
@@ -237,7 +265,10 @@ class TimerViewModel(
     // ---- What's entered ----------------------------------------------------------------
 
     /** Changes the job name as typed. Picking a saved job from the list is [pickJob]. */
-    fun setJobName(name: String) = updateRun { it.copy(jobName = name) }
+    fun setJobName(name: String) {
+        updateRun { it.copy(jobName = name) }
+        if (!TimerService.running) Invites.jobChanged(app, name)
+    }
 
     /** Changes the address. */
     fun setAddress(address: String) = updateRun { it.copy(address = address) }
@@ -289,6 +320,7 @@ class TimerViewModel(
                     .ifEmpty { listOfNotNull(standard?.let { s -> CountRow(s.id, s.name) }) }
             )
         }
+        if (!TimerService.running) Invites.jobChanged(app, job.name)
         resetChecks()
         viewModelScope.launch {
             val waiting = JobNoteStore.pendingReminders(app, job.id)
@@ -302,7 +334,16 @@ class TimerViewModel(
      * [fromCrewChips] starts the checklist over, as picking people changes the estimate.
      */
     fun setCrew(ids: List<String>, fromCrewChips: Boolean) {
+        val before = inputs.run.crewIds
         updateRun { it.copy(crewIds = ids) }
+        if (!TimerService.running) {
+            Invites.crewChanged(app, before, ids, inputs.run.jobName)
+            viewModelScope.launch {
+                val me = SyncAccount.currentAuth(app)?.userId ?: return@launch
+                val told = people.value.filter { p -> p.id in ids && p.id !in before && !p.userId.isNullOrEmpty() && p.userId != me }
+                if (told.isNotEmpty()) toast("${told.joinToString { it.name }}: their phone will join when you start")
+            }
+        }
         openVisit.value?.let { visit ->
             val known = ids.filter { id -> people.value.any { it.id == id } }
             viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
@@ -328,6 +369,7 @@ class TimerViewModel(
             viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
         }
         retimeFromAvailability()
+        Invites.addedToRun(app, id)
         people.value.firstOrNull { it.id == id }?.let { toast("${it.name} added, arriving now") }
     }
 
@@ -492,6 +534,25 @@ class TimerViewModel(
                 .putExtra(TimerService.EXTRA_BREAKDOWN, Breakdown.encode(s.counts))
         )
         toast("Planned windows updated")
+    }
+
+    /**
+     * "Not me" to invite [id]: the other phone takes this phone's person off its crew. After
+     * joining its run, this phone leaves it, recording nothing.
+     */
+    fun notMe(id: String) {
+        Invites.decline(app, id)
+        toast("Told them you're not on this one")
+    }
+
+    /** People who said "Not me" to this phone's invites: off the crew, before the run. */
+    private fun takeDeclines() {
+        val declines = Invites.takeDeclines(app)
+        if (declines.isEmpty() || TimerService.running) return
+        val gone = declines.map { it.first }.toSet()
+        if (inputs.run.crewIds.any { it in gone }) updateRun { it.copy(crewIds = it.crewIds.filter { id -> id !in gone }) }
+        val names = people.value.filter { it.id in gone }.joinToString { it.name }
+        if (names.isNotEmpty()) toast("$names said they're not on this one")
     }
 
     /** Joins a crew timer that's already running, as this phone's person. */

@@ -366,6 +366,43 @@ def main():
     status, body = call("GET", records("sessions", bob, "?filter=" + urllib.request.quote("active!=''")), token=bob)
     check("…and only one is active", body.get("totalItems") == 1, body)
 
+    print("\n-- invites to the crew's timer")
+    carol, carol_id = sign_in("carol@test.local", PASSWORD)
+
+    def invite(token, to, person_id, **extra):
+        body = {"to": to, "person": person_id, "jobName": "Smith Home", "status": "waiting"}
+        body.update(extra)
+        return call("POST", records("invites", token), body, token)
+
+    status, inv = expect("anyone can invite someone with an account", invite(alice, bob_id, p_bob, **{"from": carol_id}), 200)
+    check("…from the signed-in user, whatever is sent", inv.get("from") == alice_id, inv)
+    expect("an invite goes to the account linked to that person", invite(alice, carol_id, p_bob), 400)
+    expect("nobody invites themselves", invite(alice, alice_id, p_alice), 400)
+    expect("an invite can't start declined", invite(alice, bob_id, p_bob, status="declined"), 400)
+    status, body = call("GET", records("invites", carol, f"/{inv['id']}"), token=carol)
+    check("only the two people involved see it", status == 404, status)
+    status, body = call("GET", records("invites", bob, "?filter=" + urllib.request.quote(f"to='{bob_id}'")), token=bob)
+    check("…the person invited sees it", body.get("totalItems") == 1, body)
+
+    iid = inv["id"]
+    patch = lambda token, **f: call("PATCH", records("invites", token, f"/{iid}"), f, token)
+    expect("the person invited can't start it", patch(bob, status="started"), 403)
+    expect("the sender can't decline it for them", patch(alice, status="declined"), 403)
+    status, body = expect("the sender changes the job name", patch(alice, jobName="Smith House"), 200)
+    status, body = expect("the sender starts it", patch(alice, status="started", sessionId=sid), 200)
+    check("…with the shared timer's id", body.get("sessionId") == sid and body.get("status") == "started", body)
+    expect("a started invite can't go back to waiting", patch(alice, status="waiting"), 400)
+    status, body = expect("the person invited can decline", patch(bob, status="declined", jobName="Mine", to=carol_id), 200)
+    check("…changing nothing else", body.get("jobName") == "Smith House" and body.get("to") == bob_id, body)
+    expect("a declined invite can't be reopened", patch(alice, status="waiting"), 400)
+    expect("the sender closes it", patch(alice, status="closed"), 200)
+    expect("a closed invite stays closed", patch(alice, status="waiting"), 400)
+    expect("…and can't be declined", patch(bob, status="declined"), 403)
+    status, inv2 = invite(alice, bob_id, p_bob)
+    expect("the person invited can't withdraw it", call("PATCH", records("invites", bob, f"/{inv2['id']}"),
+           {"status": "closed"}, bob), 403)
+    expect("nobody can delete an invite", call("DELETE", records("invites", alice, f"/{inv2['id']}"), token=alice), (403, 404))
+
     print("\n-- superuser sign-in limited by address")
     server.start(superuser_ips="10.9.9.9/32")
     status, _ = call("POST", "/api/collections/_superusers/auth-with-password",

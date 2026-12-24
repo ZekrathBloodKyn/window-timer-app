@@ -137,6 +137,15 @@ version 14), data sync (version 15), and the shared timer.
   when it drops; no connection otherwise. Cloudflare cuts a quiet connection after about 125
   seconds; the reconnect reads the latest copy, so nothing is lost, and heartbeats weren't
   needed.
+- **Invites (decided 2026-12-23):** someone with an account picked on the crew before Start
+  is invited, and their phone joins when it starts. Without push messages (they'd need
+  Firebase or a self-hosted service like ntfy), the invited phone finds out when the app is
+  open, or at the next 15-minute sync, and after that waits in the foreground so it joins
+  even when locked. Timing the same job already, the one-timer-per-job rule makes them one;
+  timing another job, it asks instead of stopping that run. "Not me" declines, before or
+  after Start. A separate `invites` collection, not a "planned" timer status, so a crew
+  picked and never started can't block the job's timer, and only the two people involved
+  see it.
 - **A timer started over a day ago is left behind** (a phone that died mid-run): starting the
   job again cancels it.
 - **Clock offset** from several `/api/time` samples, keeping the shortest round trip, measured

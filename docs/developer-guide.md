@@ -273,7 +273,9 @@ the state, not the alerts.
 | `timer/SessionLink.kt` | Connects the service's run to the server: uploads it, sends what's done here, follows changes from other phones |
 | `data/sync/SessionClient.kt` | The `sessions` calls |
 | `data/sync/Realtime.kt` | PocketBase's realtime connection (server-sent events) |
-| `ui/timer/SharedTimerSections.kt` | The join card and the sharing line on the Timer screen |
+| `ui/timer/SharedTimerSections.kt` | The join card, invite cards and the sharing line on the Timer screen |
+| `timer/Invites.kt` | Invites to the crew's timer, both ways: the plan of who's invited (`InvitePlan`), what to send (`InviteRules`), waiting for an invited run in the service (`Invites.watch`), "Not me" |
+| `data/sync/InviteClient.kt` | The `invites` calls |
 
 ### How it behaves
 
@@ -312,6 +314,20 @@ the state, not the alerts.
   mid-run): starting its job again cancels it, and the join card doesn't offer it.
 - **Pending ends:** a finish, cancel or leave that couldn't reach the server is sent at the
   next sync.
+- **Invites:** picking someone linked to another account on the crew before Start invites
+  them (an `invites` record); unpicking withdraws it. The phone keeps a plan of who should
+  be invited (`InvitePlan`, in preferences) and brings the server in line with it
+  (`Invites.reconcile`, from `InviteRules.changes`) after each change, every 10 seconds
+  while the Timer screen is open, and at each sync. Start marks the invites started, with the
+  shared timer's id, for everyone with an account on the crew; the run ending closes them.
+  The invited phone looks for invites to its account in the same places. While there's one,
+  the timer service runs in the foreground, waiting (`ACTION_WAIT`, `Invites.watch`: a
+  realtime subscription to `invites/*` and a poll every 15 seconds), and joins the run when it
+  starts, unless it's timing another job (it asks instead). Android 12 and later don't let a
+  sync start that service from the background, so there the sync posts a notification to tap.
+  "Not me" declines: the sender takes them off the crew before Start; after, the invited
+  phone leaves (`ACTION_LEAVE`) or takes its person off the crew itself. Invites and
+  untouched plans are forgotten after 12 hours.
 - **Clock offset:** measured with `/api/time` (several samples, keeping the shortest round
   trip), again on reconnect and every 10 minutes.
 
@@ -322,6 +338,13 @@ the state, not the alerts.
 per job); `startedAtServer`, `pausedAtServer`, `pausedTotalMs`; `totalMs`, `interiorMs`,
 `stopwatch`; `plan` (the interval settings, so every phone builds the same marks); the shared
 inputs; `version`. Only `startedBy` or an admin can cancel (`server/pb_hooks/lib/sessions.js`).
+
+### The `invites` record
+
+`from` (set by the server), `to`, `person` (linked to `to`, checked by the server),
+`jobName`, `sessionId` (once started), `status` (waiting, started, declined, closed). Only
+`from` and `to` can see it. The sender changes everything but who it's for; the person
+invited can only decline; nobody deletes one (`server/pb_hooks/lib/invites.js`).
 
 ## The server
 

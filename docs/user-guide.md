@@ -193,6 +193,20 @@ When you're signed in, a run is shared with the crew's other phones on the same 
 
 - **Joining:** when someone has started a job, the Timer shows a card offering to **Join**
   it. You get their clock, counts and crew, and you're added to the crew.
+- **Putting someone with the app on the crew before you start** tells their phone: it shows
+  "Sam added you to Smith Home", and joins by itself when you tap **Start**. Unpicking them
+  takes it back. Someone already on the crew when you start (for example, from the last run)
+  is told at Start. Their phone:
+  - with the app open, shows it within seconds, then waits with a "Waiting for it to start"
+    notification, so it joins even when locked;
+  - with the app closed, finds out within about 15 minutes (the regular sync): a
+    notification to tap, or, on some phones, it starts waiting by itself;
+  - if it's already timing **the same job**, the two become one timer as usual; timing
+    **another job**, it asks instead: finish or discard that run to join.
+
+  **Not me** (on the card or the notification) says they're not on this one: before Start,
+  they come off your crew; after, their phone leaves the run, or, if it hadn't joined, they
+  come off its crew. Invites are forgotten after 12 hours.
 - **Everyone can** pause, resume, change the counts or crew, and finish. It reaches the
   other phones within moments, even locked.
 - **Each phone sounds its own alerts**, so they keep going without signal.

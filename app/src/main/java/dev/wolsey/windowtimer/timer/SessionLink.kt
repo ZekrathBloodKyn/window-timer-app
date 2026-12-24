@@ -188,6 +188,9 @@ object SessionLink {
     /** The run is saved as [runId]: finish the shared timer, with the run, and stop following it. */
     fun finish(context: Context, runId: String) = end(context, "finish", runId)
 
+    /** Leaves the shared timer, which carries on for the others: "Not me" after joining. */
+    fun leave(context: Context) = end(context, "leave", "")
+
     /** Discarded on this phone: cancel the shared timer if allowed, otherwise just leave it. */
     fun cancel(context: Context) = end(context, "cancel", "")
 

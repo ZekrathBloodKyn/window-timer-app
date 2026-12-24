@@ -53,6 +53,10 @@ class TimerService : Service() {
         const val ACTION_JOIN = "dev.wolsey.windowtimer.JOIN"
         /** Splits this phone's timer back out of one it joined automatically. */
         const val ACTION_SEPARATE = "dev.wolsey.windowtimer.SEPARATE"
+        /** Waits for runs this phone's person is invited to, and joins each when it starts ([Invites]). */
+        const val ACTION_WAIT = "dev.wolsey.windowtimer.WAIT"
+        /** Leaves the crew's timer without recording anything: "Not me" after joining from an invite. */
+        const val ACTION_LEAVE = "dev.wolsey.windowtimer.LEAVE"
         const val EXTRA_SESSION = "session"
         const val EXTRA_TOTAL_MS = "total_ms"
         const val EXTRA_JOB_NAME = "job_name"
@@ -70,6 +74,7 @@ class TimerService : Service() {
         private const val CHANNEL_ID = "timer"
         private const val NOTIFICATION_ID = 1
         private const val ENDED_NOTIFICATION_ID = 2
+        private const val ASK_NOTIFICATION_ID = 3
         private const val MAX_RUN_MS = 6 * 3_600_000L        // wake lock safety limit
         private const val MIN_RECORD_MS = 5_000L              // ignore runs shorter than this
         private const val OVERTIME_UPDATE_MS = 30_000L
@@ -85,6 +90,8 @@ class TimerService : Service() {
         @Volatile private var pausedElapsedMs = 0L
         @Volatile var marks: List<Mark> = emptyList()
         @Volatile var stopwatch = false
+        /** Waiting for a run this phone's person is invited to (see [ACTION_WAIT]). */
+        @Volatile var waiting = false
 
         fun elapsedMs(): Long = when {
             !running -> 0L
@@ -111,6 +118,54 @@ class TimerService : Service() {
     private var startedAt = 0L
     private var stopwatchEveryMs = 0L   // 0 = no repeating alert
     private var interiorMsPlanned = 0L
+
+    /** While [waiting]: the invite waited for, for its notification. */
+    private var waitingFor: Invites.Incoming? = null
+
+    /** What [Invites.watch] has the service do. */
+    private val invites = object : Invites.Host {
+        override fun waitingFor(invite: Invites.Incoming) {
+            if (waitingFor == invite) return
+            waitingFor = invite
+            if (!running) notifications().notify(NOTIFICATION_ID, waitingNotification(invite))
+        }
+
+        override fun join(session: SharedSession, invite: Invites.Incoming) {
+            if (running) return
+            follow(session, false)
+            if (running) {
+                SessionLink.join(this@TimerService, session, shared)
+                notifications().notify(NOTIFICATION_ID, buildNotification("Joined: ${Invites.title(invite)}"))
+            }
+        }
+
+        override fun ask(invite: Invites.Incoming) {
+            Invites.createChannel(this@TimerService)
+            notifications().notify(
+                ASK_NOTIFICATION_ID,
+                Notification.Builder(this@TimerService, Invites.CHANNEL)
+                    .setContentTitle(Invites.title(invite))
+                    .setContentText("Finish or discard the run on this phone to join it.")
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentIntent(Invites.openApp(this@TimerService))
+                    .setAutoCancel(true)
+                    .addAction(
+                        Notification.Action.Builder(null, "Not me", Invites.notMeIntent(this@TimerService, invite.invite.id)).build()
+                    )
+                    .build()
+            )
+        }
+
+        override fun done() {
+            if (!waiting) return
+            waiting = false
+            waitingFor = null
+            if (!running) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
 
     /** Other phones' changes to the crew's shared timer (see SessionLink). */
     private val shared = object : SessionLink.Listener {
@@ -141,7 +196,24 @@ class TimerService : Service() {
                 )
             }
             // No intent: Android restarted the service after killing it mid-run.
-            ACTION_RESTORE, null -> if (!restore()) stopSelf(startId)
+            ACTION_RESTORE, null -> if (!restore() && !waiting) stopSelf(startId)
+            ACTION_WAIT -> if (!waiting) {
+                if (!running) {
+                    try {
+                        startForeground(NOTIFICATION_ID, waitingNotification(null))
+                    } catch (e: Exception) {
+                        Log.w("TimerService", "Couldn't wait for the crew's run", e)
+                        stopSelf(startId)
+                        return START_NOT_STICKY
+                    }
+                }
+                waiting = true
+                scope.launch { Invites.watch(this@TimerService, invites) }
+            }
+            ACTION_LEAVE -> if (running && !finishing) {
+                SessionLink.leave(this)
+                stop()
+            }
             ACTION_JOIN -> SharedSession.decode(intent.getStringExtra(EXTRA_SESSION))?.let { s ->
                 if (!running) {
                     follow(s, false)
@@ -606,6 +678,13 @@ class TimerService : Service() {
         wakeLock = null
         ActiveRun.clear(this)
         SessionLink.detach(this)
+        // This phone's invites for the run are closed, and it no longer counts as joined.
+        Invites.runEnded(this)
+        // Still waiting for an invited run: carry on, with its notification.
+        if (waiting) {
+            notifications().notify(NOTIFICATION_ID, waitingNotification(waitingFor))
+            return
+        }
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -615,6 +694,7 @@ class TimerService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         running = false
         paused = false
+        waiting = false
         scope.cancel()
         super.onDestroy()
     }
@@ -642,6 +722,10 @@ class TimerService : Service() {
             )
             builder.addAction(Notification.Action.Builder(null, label, toggle).build())
         }
+        val invite = Invites.joinedFrom.value
+        if (running && !finishing && invite != null) {
+            builder.addAction(Notification.Action.Builder(null, "Not me", Invites.notMeIntent(this, invite)).build())
+        }
         if (SessionLink.sharing.value.autoJoined) {
             val separate = PendingIntent.getService(
                 this, 1,
@@ -651,6 +735,25 @@ class TimerService : Service() {
             builder.addAction(
                 Notification.Action.Builder(null, "Keep separate", separate).build()
             )
+        }
+        return builder.build()
+    }
+
+    private fun notifications() = getSystemService(NotificationManager::class.java)
+
+    /** While waiting for an invited run ([invite], once known), with "Not me". */
+    private fun waitingNotification(invite: Invites.Incoming?): Notification {
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setContentTitle(invite?.let { Invites.title(it) } ?: "Window Timer")
+            .setContentText(
+                if (invite == null) "Looking for the crew's run…"
+                else "Waiting for it to start. This phone joins when it does."
+            )
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentIntent(Invites.openApp(this))
+            .setOngoing(true)
+        invite?.let {
+            builder.addAction(Notification.Action.Builder(null, "Not me", Invites.notMeIntent(this, it.invite.id)).build())
         }
         return builder.build()
     }

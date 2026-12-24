@@ -116,6 +116,8 @@ object Sync {
             engine.run()
             // A shared timer this phone finished or cancelled while it couldn't reach the server.
             dev.wolsey.windowtimer.timer.SessionLink.sendPendingEnd(context, SessionClient(api))
+            // Invites to and from this phone's crew, and "Not me"s not yet sent.
+            dev.wolsey.windowtimer.timer.Invites.afterSync(context, api, fresh)
             SyncAccount.syncFinished(context, null, engine.refused)
             Outcome.DONE
         } catch (_: SignedOutException) {

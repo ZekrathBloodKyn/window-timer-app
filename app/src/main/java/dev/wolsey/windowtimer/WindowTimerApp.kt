@@ -19,6 +19,7 @@ class WindowTimerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         SyncAccount.load(this)
+        dev.wolsey.windowtimer.timer.Invites.load(this)
         Sync.watchChanges(this, scope)
     }
 }

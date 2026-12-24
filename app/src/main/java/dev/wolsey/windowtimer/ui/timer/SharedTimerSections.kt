@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.wolsey.windowtimer.data.Breakdown
+import dev.wolsey.windowtimer.data.sync.InviteStatus
+import dev.wolsey.windowtimer.timer.Invites
 import dev.wolsey.windowtimer.timer.SessionInputs
 import dev.wolsey.windowtimer.timer.SessionLink
 import dev.wolsey.windowtimer.timer.SharedSession
@@ -76,15 +78,52 @@ internal fun JoinCrewTimers(offers: List<JoinOffer>, onJoin: (JoinOffer) -> Unit
     }
 }
 
-/** While running: whether the crew's phones are following this run. */
+/**
+ * Invites to this phone's person: [running] false, those waiting for their run to start (it
+ * joins by itself); true, those that started while this phone times another job. Each has
+ * "Not me".
+ */
 @Composable
-internal fun SharingLine(sharing: SessionLink.Sharing, onKeepSeparate: () -> Unit) {
+internal fun InviteCards(invites: List<Invites.Incoming>, running: Boolean, onNotMe: (String) -> Unit) {
+    invites.forEach { invite ->
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(Invites.title(invite), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when {
+                            running -> "Finish or discard the run here to join it."
+                            invite.invite.status == InviteStatus.STARTED -> "Started: joining…"
+                            else -> "Not started yet. This phone joins when it starts."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = { onNotMe(invite.invite.id) }) { Text("Not me") }
+            }
+        }
+    }
+}
+
+/**
+ * While running: whether the crew's phones are following this run. [onNotMe], when this
+ * phone joined the run from an invite, offers to leave it.
+ */
+@Composable
+internal fun SharingLine(sharing: SessionLink.Sharing, onKeepSeparate: () -> Unit, onNotMe: (() -> Unit)? = null) {
     val text = when (sharing.mode) {
         SessionLink.Mode.OFF -> return
         SessionLink.Mode.WAITING -> "Not shared yet: can't reach the server. Timing carries on here."
-        SessionLink.Mode.SHARED ->
-            if (sharing.autoJoined) "Joined the crew's timer, which was already running for this job."
-            else "Shared with the crew's phones."
+        SessionLink.Mode.SHARED -> when {
+            sharing.autoJoined -> "Joined the crew's timer, which was already running for this job."
+            onNotMe != null -> "Joined: you were put on this run's crew."
+            else -> "Shared with the crew's phones."
+        }
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -97,6 +136,7 @@ internal fun SharingLine(sharing: SessionLink.Sharing, onKeepSeparate: () -> Uni
             modifier = Modifier.weight(1f)
         )
         if (sharing.autoJoined) TextButton(onClick = onKeepSeparate) { Text("Keep separate") }
+        else if (onNotMe != null) TextButton(onClick = onNotMe) { Text("Not me") }
     }
 }
 

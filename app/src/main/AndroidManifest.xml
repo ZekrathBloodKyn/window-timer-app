@@ -26,6 +26,11 @@
                 android:value="Interval timer with audible quarter-mark alerts" />
         </service>
 
+        <!-- "Not me" on an invite's notification. -->
+        <receiver
+            android:name=".timer.NotMeReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

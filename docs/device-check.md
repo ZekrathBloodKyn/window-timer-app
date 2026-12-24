@@ -64,6 +64,15 @@ Write down anything odd with the time it happened, so it can be matched to the p
 - [x] B: **Keep separate** on the screen. B times on its own again, from its own start; A  shows B's person gone from the crew.
 - [x] Finish both: two runs, one from each phone.
 
+## 6. Invites (added 2026-12-23)
+
+- [ ] B: open the app on the Timer screen. A, not running: tick B's person on the crew. A shows "…their phone will join when you start". Within about 10 seconds B shows a card "… added you to Check Job", and a "Waiting for it to start" notification.
+- [ ] Lock B. A: **Start**. Within about 15 seconds B is running Check Job with A's clock, and its notification says it joined. B's screen: "Joined: you were put on this run's crew", with **Not me**.
+- [ ] B: **Not me** on the running screen, then **Leave**. B stops; A keeps running, with B's person off the crew and a new estimate. A: **Cancel → Discard**.
+- [ ] A, not running: untick B's person and tick them again; B shows the card. B: **Not me** on the card. Within about 10 seconds A shows "… said they're not on this one" and B's person comes off A's crew.
+- [ ] B: start a run for another job. A: tick B's person and **Start** Check Job. B keeps its own run, and gets "… started Check Job with you on the crew" with "Finish or discard the run here to join it". Finish both.
+- [ ] Close the app on B (swipe it away). A: tick B's person and **Start**. Within about 15 minutes B gets a notification (or, on the Moto, starts waiting by itself and joins). Tap it: B joins.
+
 ## Results
 
 Record pass or fail for each section, and anything odd with its time.
