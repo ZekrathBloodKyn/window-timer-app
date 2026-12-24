@@ -190,6 +190,8 @@ class TimerViewModel(
         // Start with the crew from the last run, or just "Me" the first time.
         viewModelScope.launch {
             people.collect { list ->
+                // A run that ended while the app was closed: put its starting crew back.
+                if (list.isNotEmpty()) restoreStartingCrew()
                 // Not while running: a shared run's crew may be people this phone hasn't received yet.
                 if (list.isNotEmpty() && !TimerService.running && list.none { it.id in inputs.run.crewIds }) {
                     val last = PersonStore.lastCrewIds(app).filter { id -> list.any { it.id == id } }
@@ -215,7 +217,10 @@ class TimerViewModel(
      * going, keep what was entered for it saved, and re-estimate from who's here now.
      */
     fun onRunningChanged(running: Boolean) {
-        if (!running) return
+        if (!running) {
+            restoreStartingCrew()
+            return
+        }
         interrupted.value = null
         _joinable.value = emptyList()
         RunInputs.save(app, inputs.run)
@@ -415,6 +420,7 @@ class TimerViewModel(
     fun start() {
         val s = current()
         PersonStore.saveLastCrew(app, s.crew.map { it.id })
+        PersonStore.saveStartingCrew(app, s.crew.map { it.id })
 
         // Fix picked clock times against the real start time.
         val startNow = System.currentTimeMillis()
@@ -491,6 +497,7 @@ class TimerViewModel(
     /** Joins a crew timer that's already running, as this phone's person. */
     fun joinCrewTimer(offer: JoinOffer) {
         _joinable.value = emptyList()
+        PersonStore.saveStartingCrew(app, inputs.run.crewIds)
         update(share = false) { it.copy(run = it.run.following(offer.session), stopwatchMode = offer.session.stopwatch) }
         ContextCompat.startForegroundService(
             app,
@@ -515,6 +522,7 @@ class TimerViewModel(
         interrupted.value = null
         ActiveRun.clear(app)
         clearRunTimes()
+        restoreStartingCrew()
         toast("Run discarded")
     }
 
@@ -531,6 +539,19 @@ class TimerViewModel(
                 .putExtra(TimerService.EXTRA_TOTAL_MS, total)
                 .putExtra(TimerService.EXTRA_INTERIOR_MS, interiorMillis(s.counts, s.data.types, s.crew, s.offsets))
         )
+    }
+
+    /**
+     * The run is over: the crew goes back to who was picked when it started here, or before
+     * this phone joined it, so whoever joined or was added mid-run isn't kept for the next
+     * one. Not while an interrupted run can still be picked up.
+     */
+    private fun restoreStartingCrew() {
+        if (TimerService.running || ActiveRun.loadService(app) != null) return
+        val known = people.value.map { it.id }.toSet()
+        if (known.isEmpty()) return
+        val ids = PersonStore.takeStartingCrew(app)?.filter { it in known } ?: return
+        if (ids.isNotEmpty() && ids != inputs.run.crewIds) updateRun { it.copy(crewIds = ids) }
     }
 
     /** The run is over: its crew times and "times unknown" switches start over. */

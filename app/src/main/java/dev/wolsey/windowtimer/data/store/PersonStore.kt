@@ -19,6 +19,7 @@ object PersonStore {
     // Also read by the upgrade to database version 14 (Migration13To14), which rewrites it.
     private const val PREFS = "crew"
     private const val KEY_LAST = "last"
+    private const val KEY_STARTING = "starting"
 
     /** Everyone who isn't deleted, the owner first. */
     fun people(context: Context): Flow<List<Person>> =
@@ -80,6 +81,24 @@ object PersonStore {
             .getString(KEY_LAST, "").orEmpty()
             .split(',')
             .filter { it.isNotBlank() }
+
+    /**
+     * Remembers who was picked on the Timer when a run started here, or just before this phone
+     * joined one, to put back when it ends ([takeStartingCrew]). Kept on this phone only.
+     */
+    fun saveStartingCrew(context: Context, ids: List<String>) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY_STARTING, ids.joinToString(","))
+        }
+    }
+
+    /** Who was picked when the run started ([saveStartingCrew]), once; null when nothing is kept. */
+    fun takeStartingCrew(context: Context): List<String>? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_STARTING, null) ?: return null
+        prefs.edit { remove(KEY_STARTING) }
+        return saved.split(',').filter { it.isNotBlank() }
+    }
 
     /** Remembers who was picked on the Timer, for the next run. Kept on this phone only. */
     fun saveLastCrew(context: Context, ids: List<String>) {

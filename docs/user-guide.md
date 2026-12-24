@@ -63,11 +63,13 @@ The crew chips choose who's working. At least one person stays picked. A **saved
 (such as "Me + Sam") is one tap; when the people picked aren't a saved crew yet, **Save
 crew** names them.
 
-**During a run**, tap someone who isn't on the crew to add them, arriving now: for
-someone who turns up late, or a crew member without the app, who can't join the shared timer
+**During a run**, tap someone who isn't on the crew to add them, arriving now: for someone
+who turns up late, or a crew member without the app, who can't join the shared timer
 themselves. On a shared timer they're added on every phone. To change when they arrived, use
 the pencil on their chip. Nobody can be taken off mid-run: set when they left instead, so
-their work so far still counts.
+their work so far still counts. When the run ends, the crew goes back to who was picked when
+it started (or, on a phone that joined, who was picked before it joined), so nobody who
+joined or was added along the way stays picked for the next job.
 
 The estimate adds up everyone's pace, so a bigger crew means a shorter estimate. Each
 person's pace comes from Settings.
