@@ -172,6 +172,9 @@ class TimerViewModel(
                 // Only when it differs: following rewrites the count rows, which would upset typing.
                 if (s != null && (s.inputs != inputs.run.toSession() || s.jobName != inputs.run.jobName)) {
                     update(share = false) { it.copy(run = it.run.following(s), stopwatchMode = s.stopwatch) }
+                    // Someone joined, left or arrived, or the counts changed, on another phone:
+                    // a new estimate, the same one that phone works out.
+                    retimeFromAvailability()
                 }
             }
         }
@@ -218,8 +221,12 @@ class TimerViewModel(
         RunInputs.save(app, inputs.run)
         // Only for a run this screen started: one joined, or started elsewhere, keeps its own.
         if (startedHere) SessionLink.shareStartInputs(app, inputs.run.toSession())
+        // A run just joined: what's entered here is still this phone's own until the shared
+        // crew and counts arrive, and they re-estimate when they do.
+        val shared = SessionLink.current(app)
+        val behind = !startedHere && shared != null && shared.inputs != inputs.run.toSession()
         startedHere = false
-        retimeFromAvailability()
+        if (!behind) retimeFromAvailability()
     }
 
     // ---- What's entered ----------------------------------------------------------------
