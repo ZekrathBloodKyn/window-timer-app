@@ -20,66 +20,49 @@ an emulator and the Moto. This check is only what it can't see:
 
 ## Before you start
 
-- [ ] The server is up over HTTPS (`server/README.md`), with two accounts: an admin and a
-      member.
-- [ ] In the dashboard, each account is linked to its person (**people → user**).
-- [ ] Each phone has the `sync` build. It moves the phone to database v15 for good (your
-      data's upgrade was checked on the Moto with a copy of it), and once signed in, its
-      jobs, runs and people go to the server.
-- [ ] On each phone: **Settings → Sync**, the server address(es), email and password,
-      then **Sync now**. Both show "Last synced" with no error.
-- [ ] Notifications allowed on both. Sound on for the alerts.
-- [ ] A test job saved on A with a few windows (call it **Check Job**), synced to B.
+- [x] The server is up over HTTPS (`server/README.md`), with two accounts: an admin and a member.
+- [x] In the dashboard, each account is linked to its person (**people → user**).
+- [x] Each phone has the `sync` build. It moves the phone to database v15 for good (your data's upgrade was checked on the Moto with a copy of it), and once signed in, its jobs, runs and people go to the server.
+- [x] On each phone: **Settings → Sync**, the server address(es), email and password, then **Sync now**. Both show "Last synced" with no error.
+- [x] Notifications allowed on both. Sound on for the alerts.
+- [x] A test job saved on A with a few windows (call it **Check Job**), synced to B.
 
 Write down anything odd with the time it happened, so it can be matched to the phone's log
 (tag `SessionLink`) and the server's **Logs**.
 
 ## 1. The screens: start and join
 
-- [ ] A: on the Timer screen, pick **Check Job**, put A's person on the crew, **Start**.
-      Under the clock: "Shared with the crew's phones" within a few seconds.
-- [ ] B: open the Timer screen. Within about 10 seconds a card shows "Crew timer: Check Job ·
-      Started by …". Tap **Join**.
-- [ ] B's screen shows the same job, counts and crew as A, with B's person added. A's crew
-      shows B's person too.
+- [x] A: on the Timer screen, pick **Check Job**, put A's person on the crew, **Start**. Under the clock: "Shared with the crew's phones" within a few seconds.
+- [x] B: open the Timer screen. Within about 10 seconds a card shows "Crew timer: Check Job·Started by …". Tap **Join**.
+- [x] B's screen shows the same job, counts and crew as A, with B's person added. A's crew shows B's person too.
 
 ## 2. Changes made on the screens
 
-- [ ] A: **Edit planned windows**, change a count. B's estimate and marks change to match.
-- [ ] B: mark someone as arriving or leaving at a time. A shows it and re-estimates the same
-      way. (Not yet done on phones by the automated test.)
+- [x] A: **Edit planned windows**, change a count. B's estimate and marks change to match.
+- [x] B: mark someone as arriving or leaving at a time. A shows it and re-estimates the same way. (Not yet done on phones by the automated test.)
+- [x] A, mid-run: tap a crew member without the app (Ammon or Richard) who isn't on the crew. A shows "… added, arriving now". B shows them on the crew too, and both show the same new estimate. Then use the pencil on their chip to change their arrival: B follows.
 
 ## 3. Locked phones, and the alerts
 
-- [ ] Lock **A** (the Samsung). On B, **Pause**. Within a few seconds A's notification says
-      "Paused".
-- [ ] A, still locked: tap **Resume** on the notification. Note whether the Samsung asks you
-      to unlock first. B resumes within a few seconds.
-- [ ] Leave both locked across a mark: both sound it at the same moment (give or take a
-      second).
-- [ ] Leave A locked for 10 minutes or more, untouched, with the timer running. Then pause on
-      B: A's notification still follows within a few seconds. (The Samsung's battery rules,
-      and the live connection sitting idle behind Cloudflare.)
+- [x] Lock **A** (the Samsung). On B, **Pause**. Within a few seconds A's notification says "Paused".
+- [x] A, still locked: tap **Resume** on the notification. Note whether the Samsung asks you to unlock first. B resumes within a few seconds.
+- [x] Leave both locked across a mark: both sound it at the same moment (give or take a second).
+- [x] Leave A locked for 10 minutes or more, untouched, with the timer running. Then pause on B: A's notification still follows within a few seconds. (The Samsung's battery rules, and the live connection sitting idle behind Cloudflare.)
 
 ## 4. Ending, on the screens
 
-- [ ] **Finish** on both, as close together as you can. Both stop. On each phone,
-      **History** shows **one** run for Check Job with the whole crew (B may need **Settings
-      → Sync now**).
-- [ ] A starts Check Job again; B joins. B: **Cancel**, and check it offers to leave, not to
-      discard for everyone. B stops; A keeps running.
-- [ ] B joins again. A: **Cancel → Discard**. Both stop; nothing is recorded.
+- [x] **Finish** on both, as close together as you can. Both stop. On each phone, **History** shows **one** run for Check Job with the whole crew (B may need **Settings
+  → Sync now**).
+- [x] A starts Check Job again; B joins. B: **Cancel**, and check it offers to leave, not to discard for everyone. B stops; A keeps running.
+- [x] B joins again. A: **Cancel → Discard**. Both stop; nothing is recorded.
 
 ## 5. Real loss of signal
 
-- [ ] B: turn on airplane mode. Start Check Job on B. Under the clock: "Not shared yet:
-      can't reach the server".
-- [ ] A (online): start Check Job.
-- [ ] B: turn airplane mode off. Within about 15 seconds B says "Joined the crew's timer…"
-      and shows A's timer, with B's person added to the crew.
-- [ ] B: **Keep separate** on the screen. B times on its own again, from its own start; A
-      shows B's person gone from the crew.
-- [ ] Finish both: two runs, one from each phone.
+- [x] B: turn on airplane mode. Start Check Job on B. Under the clock: "Not shared yet: can't reach the server".
+- [x] A (online): start Check Job.
+- [x] B: turn airplane mode off. Within about 15 seconds B says "Joined the crew's timer…" and shows A's timer, with B's person added to the crew.
+- [x] B: **Keep separate** on the screen. B times on its own again, from its own start; A  shows B's person gone from the crew.
+- [x] Finish both: two runs, one from each phone.
 
 ## Results
 

@@ -152,4 +152,6 @@ version 14), data sync (version 15), and the shared timer.
   the phone, the server and a second device).
 - The shared timer between the emulator and a real Android 9 phone: `TwoDeviceTest`, also
   through the dev Cloudflare Tunnel.
-- Still to do by hand: [the two-device check](device-check.md) on two real phones.
+- Done by hand on 2026-12-23: [the two-device check](device-check.md), on the Samsung and
+  the Moto through the tunnel. It found two things, both fixed: adding a crew member without
+  the app mid-run, and re-estimating when another phone joins.
