@@ -169,8 +169,11 @@ class TimerViewModel(
                 while (watched) {
                     _joinable.value = if (TimerService.running) emptyList()
                     else SessionLink.activeSessions(app)
-                        // One this phone is invited to joins by itself.
-                        .filter { s -> Invites.unhandled().none { InviteRules.sameJob(it.invite.jobName, s.jobName) || it.invite.sessionId == s.id } }
+                        // One this phone is invited to has its own card.
+                        .filter { s ->
+                            Invites.incoming.value.filter { it.handled == null || it.handled == Invites.Handled.ASKED }
+                                .none { InviteRules.sameJob(it.invite.jobName, s.jobName) || it.invite.sessionId == s.id }
+                        }
                         .map { s ->
                             JoinOffer(s, people.value.firstOrNull { it.userId == s.startedBy && s.startedBy.isNotEmpty() }?.name)
                         }
@@ -184,6 +187,7 @@ class TimerViewModel(
                 while (watched) {
                     Invites.poll(app)
                     takeDeclines()
+                    fillInvitedJob()
                     if (Invites.unhandled().isNotEmpty() && !TimerService.waiting) Invites.startWaiting(app)
                     delay(JOIN_POLL_MS)
                 }
@@ -341,12 +345,12 @@ class TimerViewModel(
             viewModelScope.launch {
                 val me = SyncAccount.currentAuth(app)?.userId ?: return@launch
                 val told = people.value.filter { p -> p.id in ids && p.id !in before && !p.userId.isNullOrEmpty() && p.userId != me }
-                if (told.isNotEmpty()) toast("${told.joinToString { it.name }}: their phone will join when you start")
+                if (told.isNotEmpty()) toast("${told.joinToString { it.name }}: told. Their phone joins at Start once they've marked their arrival")
             }
         }
         openVisit.value?.let { visit ->
-            val known = ids.filter { id -> people.value.any { it.id == id } }
-            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
+            val people = visitPeople(visit, added = ids - before.toSet(), removed = before - ids.toSet())
+            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, people) }
         }
         if (fromCrewChips) resetChecks()
     }
@@ -365,8 +369,8 @@ class TimerViewModel(
         val times = AvailabilityCodec.decode(inputs.run.availability) + (id to arrived)
         updateRun { it.copy(crewIds = it.crewIds + id, availability = AvailabilityCodec.encode(times)) }
         openVisit.value?.let { visit ->
-            val known = inputs.run.crewIds.filter { pid -> people.value.any { it.id == pid } }
-            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, known) }
+            val people = visitPeople(visit, added = listOf(id), removed = emptyList())
+            viewModelScope.launch { VisitStore.setPeopleIfNoRuns(app, visit.id, people) }
         }
         retimeFromAvailability()
         Invites.addedToRun(app, id)
@@ -396,12 +400,49 @@ class TimerViewModel(
      */
     fun markArrival() {
         val run = inputs.run
-        // Only people who still exist; the crew can hold someone just deleted.
-        val present = run.crewIds.filter { id -> people.value.any { it.id == id } }
+        val me = people.value.firstOrNull { it.isOwner }?.id
+        val visit = openVisit.value
+        if (visit != null && me != null && me !in visit.personIds) {
+            // The crew's visit, marked on another phone: this phone's person arrives at it.
+            app.saveThenToast("Arrival marked") { VisitStore.addPerson(app, visit.id, me) }
+            return
+        }
+        val present = run.crewIds.filter { id -> id in people.value.map { it.id } && !ownPhone(id) }
         val sweeping = inputs.sweepingArrival
         // The next arrival starts as an ordinary one again.
         update { it.copy(sweepingArrival = false) }
         app.saveThenToast("Arrival marked") { VisitStore.markArrival(app, run.jobName, present, sweeping) }
+    }
+
+    /** A crew member with the app on their own phone: they mark their own arrival there. */
+    private fun ownPhone(id: String): Boolean =
+        people.value.firstOrNull { it.id == id }?.let { !it.isOwner && !it.userId.isNullOrEmpty() } == true
+
+    /**
+     * Who's at [visit] after the crew chips [added] and [removed] people. Only those change,
+     * so another phone's crew on a shared visit stays, and crew members with the app on their
+     * own phone are neither added nor taken off: they mark their own arrival.
+     */
+    private fun visitPeople(visit: Visit, added: List<String>, removed: List<String>): List<String> {
+        val known = people.value.map { it.id }.toSet()
+        val gone = removed.filter { !ownPhone(it) }.toSet()
+        return (visit.personIds.filter { it !in gone } + added.filter { it in known && !ownPhone(it) }).distinct()
+    }
+
+    /**
+     * Joins the run of an invite this phone was asked about (not onsite when it started, or
+     * busy): from its card, or Start once arrived.
+     */
+    fun joinInvite(invite: Invites.Incoming) {
+        viewModelScope.launch {
+            val session = Invites.sessionFor(app, invite.invite)
+            if (session == null) {
+                toast("Can't find that run right now")
+                return@launch
+            }
+            Invites.markJoined(app, invite.invite.id)
+            joinCrewTimer(JoinOffer(session, invite.fromName))
+        }
     }
 
     /** Marks departure from [visit] now. */
@@ -543,6 +584,19 @@ class TimerViewModel(
     fun notMe(id: String) {
         Invites.decline(app, id)
         toast("Told them you're not on this one")
+    }
+
+    /**
+     * Invited to a job with nothing typed here yet: the job's name goes in, so marking
+     * arrival is one tap.
+     */
+    private fun fillInvitedJob() {
+        if (TimerService.running || inputs.run.jobName.isNotBlank()) return
+        val invited = Invites.incoming.value
+            .filter { it.handled == null || it.handled == Invites.Handled.ASKED }
+            .map { it.invite.jobName.trim() }.filter { it.isNotEmpty() }.distinct()
+        val name = invited.singleOrNull() ?: return
+        jobs.value.firstOrNull { InviteRules.sameJob(it.name, name) }?.let { pickJob(it) } ?: setJobName(name)
     }
 
     /** People who said "Not me" to this phone's invites: off the crew, before the run. */

@@ -97,6 +97,29 @@ class SharedTimerTest {
     }
 
     @Test
+    fun someoneDownAsJoiningLaterArrivesWhenTheyJoin() {
+        // Kim was put on the crew from the start, but hadn't arrived when it started.
+        val later = SessionMerge.joiningLater(session(crew = listOf("sam", "kim")), "kim")!!
+        assertTrue(AvailabilityCodec.decode(later.inputs.availability).getValue("kim").notHere)
+        assertNull("Already down as not here", SessionMerge.joiningLater(later, "kim"))
+        assertNull("Not on the crew", SessionMerge.joiningLater(later, "pat"))
+
+        val joined = SessionMerge.join(later, "kim", start + 20 * minute, emptyList())!!
+        val kim = AvailabilityCodec.decode(joined.inputs.availability).getValue("kim")
+        assertEquals("Counted from when they joined", 20 * minute, kim.startMs)
+        assertTrue(!kim.notHere)
+        assertEquals(listOf("sam", "kim"), joined.inputs.crewIds)
+        assertNull("Joining again changes nothing", SessionMerge.join(joined, "kim", start + 30 * minute, emptyList()))
+    }
+
+    @Test
+    fun joiningLaterIsKeptAcrossARestart() {
+        val action = SessionAction.JoiningLater("kim")
+        assertEquals(action, SessionAction.decode(action.encode()))
+        assertEquals(SessionAction.JoiningLater("k2"), action.rewritten(mapOf("kim" to "k2"), emptyMap()))
+    }
+
+    @Test
     fun someoneAlreadyOnTheCrewIsLeftAsTheyAre() {
         val times = AvailabilityCodec.encode(mapOf("sam" to dev.wolsey.windowtimer.timer.Availability(startMs = 5 * minute)))
         assertNull(SessionMerge.join(session(times = times), "sam", start, emptyList()))

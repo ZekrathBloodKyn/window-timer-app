@@ -133,6 +133,20 @@ object VisitStore {
         }
     }
 
+    /**
+     * [personId] marks their own arrival at an open visit someone else marked (a crew member
+     * with the app, on their own phone).
+     */
+    suspend fun addPerson(context: Context, visitId: String, personId: String): Unit = outlivingCaller(context) {
+        val db = AppDatabase.get(context)
+        db.withTransaction {
+            val visit = db.visitDao().getById(visitId)?.toVisit() ?: return@withTransaction
+            if (personId in visit.personIds) return@withTransaction
+            writePeople(db, visitId, named(db, visit.people + VisitPerson(personId)))
+            db.visitDao().touch(visitId, EditClock.now())
+        }
+    }
+
     /** Records leaving a job that was previously marked as arrived. */
     suspend fun markDeparture(
         context: Context,

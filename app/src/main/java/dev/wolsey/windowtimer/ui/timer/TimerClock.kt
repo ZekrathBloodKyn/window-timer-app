@@ -136,12 +136,16 @@ internal fun MarkList(
     }
 }
 
-/** Start when idle; Pause or Resume, Cancel and Finish while running. */
+/**
+ * Start when idle (Join instead, when [joins]: the crew's run this phone was invited to);
+ * Pause or Resume, Cancel and Finish while running.
+ */
 @Composable
 internal fun RunButtons(
     running: Boolean,
     paused: Boolean,
     canStart: Boolean,
+    joins: Boolean = false,
     onStart: () -> Unit,
     onPauseToggle: () -> Unit,
     onCancel: () -> Unit,
@@ -181,12 +185,12 @@ internal fun RunButtons(
     } else {
         Button(
             onClick = onStart,
-            enabled = canStart,
+            enabled = canStart || joins,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
         ) {
-            Text("Start", fontSize = 22.sp)
+            Text(if (joins) "Join" else "Start", fontSize = 22.sp)
         }
     }
 }

@@ -139,13 +139,16 @@ class TimerService : Service() {
             }
         }
 
-        override fun ask(invite: Invites.Incoming) {
+        override fun ask(invite: Invites.Incoming, busy: Boolean) {
             Invites.createChannel(this@TimerService)
             notifications().notify(
                 ASK_NOTIFICATION_ID,
                 Notification.Builder(this@TimerService, Invites.CHANNEL)
                     .setContentTitle(Invites.title(invite))
-                    .setContentText("Finish or discard the run on this phone to join it.")
+                    .setContentText(
+                        if (busy) "Finish or discard the run on this phone to join it."
+                        else "Mark your arrival at the job, then tap Join."
+                    )
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentIntent(Invites.openApp(this@TimerService))
                     .setAutoCancel(true)

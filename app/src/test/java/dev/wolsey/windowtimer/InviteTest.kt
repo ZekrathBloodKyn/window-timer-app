@@ -108,15 +108,17 @@ class InviteTest {
     )
 
     @Test
-    fun theInvitedPhoneJoinsUnlessBusyWithAnotherJob() {
+    fun theInvitedPhoneJoinsOnlyIfOnsite() {
         val target = session("s1", "Smith")
-        assertEquals(Arrival.JOIN, InviteRules.arrival(false, null, "", target))
-        assertEquals(Arrival.ALREADY, InviteRules.arrival(true, target, "Smith", target))
+        assertEquals(Arrival.JOIN, InviteRules.arrival(false, true, null, "", target))
+        assertEquals("Not arrived: asked instead", Arrival.NOT_ONSITE, InviteRules.arrival(false, false, null, "", target))
+        assertEquals(Arrival.ALREADY, InviteRules.arrival(true, false, target, "Smith", target))
         assertEquals("The same job: the server makes it one timer", Arrival.ALREADY,
-            InviteRules.arrival(true, null, " smith ", target))
-        assertEquals(Arrival.ASK, InviteRules.arrival(true, session("s2", "Jones"), "Jones", target))
-        assertEquals("No job name is never the same job", Arrival.ASK,
-            InviteRules.arrival(true, null, "", session("s3", "")))
+            InviteRules.arrival(true, false, null, " smith ", target))
+        assertEquals("Timing another job: asked, even onsite", Arrival.BUSY,
+            InviteRules.arrival(true, true, session("s2", "Jones"), "Jones", target))
+        assertEquals("No job name is never the same job", Arrival.BUSY,
+            InviteRules.arrival(true, false, null, "", session("s3", "")))
     }
 
     @Test

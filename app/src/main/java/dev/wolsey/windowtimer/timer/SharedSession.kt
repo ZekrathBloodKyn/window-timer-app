@@ -248,11 +248,21 @@ sealed interface SessionAction {
             if (s.status.ended) null else SessionMerge.leave(s, personId)
     }
 
+    /**
+     * This phone's person, put on the crew elsewhere, isn't here yet: left out of the estimate
+     * until they join (see [SessionMerge.joiningLater]).
+     */
+    data class JoiningLater(val personId: String) : SessionAction {
+        override fun applyTo(s: SharedSession) =
+            if (s.status.ended) null else SessionMerge.joiningLater(s, personId)
+    }
+
     /** The same action after sync merged people or window types (see [SessionInputs.rewritten]). */
     fun rewritten(people: Map<String, String>, types: Map<String, String>): SessionAction = when (this) {
         is Inputs -> Inputs(inputs.rewritten(people, types), base?.rewritten(people, types))
         is Join -> copy(personId = people[personId] ?: personId)
         is Leave -> Leave(people[personId] ?: personId)
+        is JoiningLater -> JoiningLater(people[personId] ?: personId)
         else -> this
     }
 
@@ -268,6 +278,7 @@ sealed interface SessionAction {
         is Join -> JSONObject().put("a", "join").put("person", personId).put("at", startedAtServer)
             .put("away", JSONArray().apply { away.forEach { put(JSONArray().put(it.fromMs).put(it.toMs)) } })
         is Leave -> JSONObject().put("a", "leave").put("person", personId)
+        is JoiningLater -> JSONObject().put("a", "later").put("person", personId)
     }
 
     companion object {
@@ -283,6 +294,7 @@ sealed interface SessionAction {
                     (0 until a.length()).map { Gap(a.getJSONArray(it).getLong(0), a.getJSONArray(it).getLong(1)) })
             }
             "leave" -> Leave(o.getString("person"))
+            "later" -> JoiningLater(o.getString("person"))
             else -> null
         }
 
@@ -340,10 +352,12 @@ object SessionMerge {
      * [personId] joins [s]'s crew, having started their own timer at [startedAtServer] and
      * stepped away for [away] (offsets from their own start). Their start and time away are
      * moved onto [s]'s clock; anything before [s] started is dropped. Someone already on the
-     * crew is left as they are, and so is everything else about [s].
+     * crew is left as they are, unless they're down as not here yet (joining later): they
+     * arrive at [startedAtServer]. Everything else about [s] is left as it is.
      */
     fun join(s: SharedSession, personId: String, startedAtServer: Long, away: List<Gap>): SharedSession? {
-        if (personId in s.inputs.crewIds) return null
+        val earlier = AvailabilityCodec.decode(s.inputs.availability)
+        if (personId in s.inputs.crewIds && earlier[personId]?.notHere != true) return null
         // Where their start falls on the shared clock. When the shared timer was paused isn't
         // kept, only for how long, so this counts from its start as if it hadn't paused
         // before they began: at worst their start shows a little late.
@@ -354,7 +368,11 @@ object SessionMerge {
             val to = it.toMs + shift
             if (to > from) Gap(from, to) else null
         }
-        val times = AvailabilityCodec.decode(s.inputs.availability) +
+        if (personId in s.inputs.crewIds) {
+            val arrived = earlier + (personId to Availability(startMs = start, away = gaps))
+            return s.copy(inputs = s.inputs.copy(availability = AvailabilityCodec.encode(arrived)))
+        }
+        val times = earlier +
                 (personId to Availability(startMs = start, away = gaps))
         return s.copy(
             inputs = s.inputs.copy(
@@ -362,6 +380,18 @@ object SessionMerge {
                 availability = AvailabilityCodec.encode(times)
             )
         )
+    }
+
+    /**
+     * [personId], on the crew, down as joining later: left out of the estimate until they
+     * join. Null if they're not on the crew, or already not here.
+     */
+    fun joiningLater(s: SharedSession, personId: String): SharedSession? {
+        if (personId !in s.inputs.crewIds) return null
+        val times = AvailabilityCodec.decode(s.inputs.availability)
+        if (times[personId]?.notHere == true) return null
+        val later = times + (personId to Availability(startMs = NOT_HERE_MS, joining = true))
+        return s.copy(inputs = s.inputs.copy(availability = AvailabilityCodec.encode(later)))
     }
 
     /** The timer with [personId] taken off the crew, or null if they weren't on it. */

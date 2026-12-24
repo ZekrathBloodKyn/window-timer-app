@@ -322,8 +322,13 @@ the state, not the alerts.
   shared timer's id, for everyone with an account on the crew; the run ending closes them.
   The invited phone looks for invites to its account in the same places. While there's one,
   the timer service runs in the foreground, waiting (`ACTION_WAIT`, `Invites.watch`: a
-  realtime subscription to `invites/*` and a poll every 15 seconds), and joins the run when it
-  starts, unless it's timing another job (it asks instead). Android 12 and later don't let a
+  realtime subscription to `invites/*` and a poll every 15 seconds). When the run starts it
+  joins only if this phone's person is onsite: on the job's open visit, which members with
+  the app mark themselves (a phone's arrival and crew chips leave other members' people off
+  a visit, and **Mark arrival** on a visit marked elsewhere adds this phone's person). Not
+  onsite, or timing another job, it asks instead (`InviteRules.arrival`), and marks the
+  person as joining later (`SessionAction.JoiningLater`) so the estimate leaves them out;
+  joining later sets their start (`SessionMerge.join`). Once arrived, Start reads Join. Android 12 and later don't let a
   sync start that service from the background, so there the sync posts a notification to tap.
   "Not me" declines: the sender takes them off the crew before Start; after, the invited
   phone leaves (`ACTION_LEAVE`) or takes its person off the crew itself. Invites and

@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.wolsey.windowtimer.data.TypeCount
+import dev.wolsey.windowtimer.timer.InviteRules
 import dev.wolsey.windowtimer.timer.Invites
 import dev.wolsey.windowtimer.timer.NOT_HERE_MS
 import dev.wolsey.windowtimer.timer.SessionLink
@@ -109,10 +110,21 @@ fun TimerScreen(
     ) {
         TimerHeader(onOpenSettings, onOpenJobs, onOpenHistory, onOpenRoute)
 
+        val me = state.data.people.firstOrNull { it.isOwner }?.id
+        val visit = state.data.openVisit
+        val onsite = visit != null && me != null && me in visit.personIds
+        // Arrived at the job of a run this phone was asked to join: Start joins it.
+        val startJoins = if (running || !onsite) null else incoming.firstOrNull {
+            it.handled == Invites.Handled.ASKED && InviteRules.sameJob(it.invite.jobName, run.jobName)
+        }
         InviteCards(
-            // Before a run: those still to start or join. During one: those it had to ask about.
-            invites = incoming.filter { if (running) it.handled == Invites.Handled.ASKED else it.handled == null },
+            // Before a run: those still to start, or asked about. During one: those it had to ask about.
+            invites = incoming.filter {
+                if (running) it.handled == Invites.Handled.ASKED
+                else it.handled == null || it.handled == Invites.Handled.ASKED
+            },
             running = running,
+            onJoin = viewModel::joinInvite,
             onNotMe = viewModel::notMe
         )
         if (!running) JoinCrewTimers(joinable, viewModel::joinCrewTimer)
@@ -142,6 +154,9 @@ fun TimerScreen(
 
         VisitRow(
             visit = state.data.openVisit,
+            mine = state.data.openVisit.let { v ->
+                v != null && (v.people.isEmpty() || state.data.people.firstOrNull { it.isOwner }?.id in v.personIds)
+            },
             timeFormat = visitTimeFormat,
             canArrive = run.jobName.isNotBlank(),
             sweeping = state.data.openVisit?.sweeping ?: inputs.sweepingArrival,
@@ -233,7 +248,8 @@ fun TimerScreen(
             running = running,
             paused = state.paused,
             canStart = state.canStart,
-            onStart = viewModel::start,
+            joins = startJoins != null,
+            onStart = { startJoins?.let(viewModel::joinInvite) ?: viewModel.start() },
             onPauseToggle = viewModel::togglePause,
             onCancel = { confirmCancel = true },
             onFinish = {

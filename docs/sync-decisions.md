@@ -142,7 +142,9 @@ version 14), data sync (version 15), and the shared timer.
   Firebase or a self-hosted service like ntfy), the invited phone finds out when the app is
   open, or at the next 15-minute sync, and after that waits in the foreground so it joins
   even when locked. Timing the same job already, the one-timer-per-job rule makes them one;
-  timing another job, it asks instead of stopping that run. "Not me" declines, before or
+  timing another job, it asks instead of stopping that run. It joins by itself only if
+  they're onsite, which is their own arrival marked on their own phone; otherwise it asks,
+  and Start reads Join once they arrive (decided 2026-12-23). "Not me" declines, before or
   after Start. A separate `invites` collection, not a "planned" timer status, so a crew
   picked and never started can't block the job's timer, and only the two people involved
   see it.

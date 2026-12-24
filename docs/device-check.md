@@ -66,12 +66,14 @@ Write down anything odd with the time it happened, so it can be matched to the p
 
 ## 6. Invites (added 2026-12-23)
 
-- [ ] B: open the app on the Timer screen. A, not running: tick B's person on the crew. A shows "…their phone will join when you start". Within about 10 seconds B shows a card "… added you to Check Job", and a "Waiting for it to start" notification.
+- [ ] B: open the app on the Timer screen. A, not running: pick **Check Job**, tick B's person on the crew. A shows "…told. Their phone joins at Start once they've marked their arrival". Within about 10 seconds B shows a card "… added you to Check Job", fills in Check Job, and a "Waiting for it to start" notification appears.
+- [ ] A: **Mark arrival**. B still shows **Mark arrival**, with "Crew arrived …". B: **Mark arrival**. B shows "Arrived …".
 - [ ] Lock B. A: **Start**. Within about 15 seconds B is running Check Job with A's clock, and its notification says it joined. B's screen: "Joined: you were put on this run's crew", with **Not me**.
-- [ ] B: **Not me** on the running screen, then **Leave**. B stops; A keeps running, with B's person off the crew and a new estimate. A: **Cancel → Discard**.
+- [ ] B: **Not me** on the running screen, then **Leave**. B stops; A keeps running, with B's person off the crew and a new estimate. A: **Cancel → Discard**. Both: **Mark departure**.
+- [ ] Not onsite: A ticks B's person, marks arrival and **Start**s. B (not arrived) gets "… started Check Job with you on the crew", "Mark your arrival, then Join", and doesn't join. A's estimate leaves B out. B: **Mark arrival**; B's **Start** reads **Join**. Tap it: B joins, A's estimate gets shorter, and B's chip on A shows B arriving now. Finish both.
 - [ ] A, not running: untick B's person and tick them again; B shows the card. B: **Not me** on the card. Within about 10 seconds A shows "… said they're not on this one" and B's person comes off A's crew.
 - [ ] B: start a run for another job. A: tick B's person and **Start** Check Job. B keeps its own run, and gets "… started Check Job with you on the crew" with "Finish or discard the run here to join it". Finish both.
-- [ ] Close the app on B (swipe it away). A: tick B's person and **Start**. Within about 15 minutes B gets a notification (or, on the Moto, starts waiting by itself and joins). Tap it: B joins.
+- [ ] Close the app on B (swipe it away). A: tick B's person and **Start**. Within about 15 minutes B gets a notification (or, on the Moto, starts waiting by itself). B isn't onsite, so it asks: tap it, mark arrival, **Join**.
 
 ## Results
 

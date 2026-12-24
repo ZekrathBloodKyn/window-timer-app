@@ -34,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -88,12 +89,14 @@ data class InviteChanges(
 
 /** What the invited phone does when the run it's invited to has started. */
 enum class Arrival {
-    /** Nothing running here: join it. */
+    /** Nothing running here, and arrived at the job: join it. */
     JOIN,
     /** Already following it, or timing the same job, which the server merges into one. */
     ALREADY,
+    /** Not arrived at the job yet: ask, and join once they've marked their arrival. */
+    NOT_ONSITE,
     /** Timing another job: ask, rather than stop this one. */
-    ASK
+    BUSY
 }
 
 /** The decisions about invites, kept apart from the phone and the server so they can be tested. */
@@ -138,13 +141,15 @@ object InviteRules {
 
     /**
      * What to do with the shared timer [target] this phone was invited to, given whether a run is
-     * timing here ([running]), the shared timer it follows ([following]), and its job ([runningJob]).
+     * timing here ([running]), the shared timer it follows ([following]), its job ([runningJob]),
+     * and whether this phone's person has marked their arrival at [target]'s job ([onsite]).
      */
-    fun arrival(running: Boolean, following: SharedSession?, runningJob: String, target: SharedSession): Arrival = when {
-        !running -> Arrival.JOIN
-        following?.id == target.id -> Arrival.ALREADY
-        sameJob(runningJob, target.jobName) -> Arrival.ALREADY
-        else -> Arrival.ASK
+    fun arrival(running: Boolean, onsite: Boolean, following: SharedSession?, runningJob: String, target: SharedSession): Arrival = when {
+        running && following?.id == target.id -> Arrival.ALREADY
+        running && sameJob(runningJob, target.jobName) -> Arrival.ALREADY
+        running -> Arrival.BUSY
+        onsite -> Arrival.JOIN
+        else -> Arrival.NOT_ONSITE
     }
 }
 
@@ -164,7 +169,7 @@ object Invites {
     /** An invite to this phone's person, for the screen: who it's from, and if it's been dealt with. */
     data class Incoming(val invite: Invite, val fromName: String?, val handled: Handled?)
 
-    /** What this phone did with a started invite. */
+    /** What this phone did with a started invite: joined it, asked (not onsite, or busy), or found it over. */
     enum class Handled { JOINED, ASKED, OVER }
 
     /** What the timer service does for [watch]. Called on the main thread. */
@@ -173,8 +178,8 @@ object Invites {
         fun waitingFor(invite: Incoming)
         /** [invite]'s run has started: join [session]. */
         fun join(session: SharedSession, invite: Incoming)
-        /** [invite]'s run started while this phone times another job. */
-        fun ask(invite: Incoming)
+        /** [invite]'s run started, but this phone's person hasn't arrived, or times another job ([busy]). */
+        fun ask(invite: Incoming, busy: Boolean)
         /** Nothing left to wait for. */
         fun done()
     }
@@ -412,7 +417,8 @@ object Invites {
                         }
                         val following = SessionLink.current(app)
                         val runningJob = ActiveRun.loadService(app)?.jobName.orEmpty()
-                        when (InviteRules.arrival(TimerService.running, following, runningJob, target)) {
+                        val here = onsite(app, target.jobName)
+                        when (val arrival = InviteRules.arrival(TimerService.running, here, following, runningJob, target)) {
                             Arrival.JOIN -> {
                                 markHandled(app, inv.invite.id, Handled.JOINED)
                                 setJoinedFrom(app, inv.invite.id)
@@ -422,9 +428,17 @@ object Invites {
                                 markHandled(app, inv.invite.id, Handled.JOINED)
                                 if (following?.id == target.id) setJoinedFrom(app, inv.invite.id)
                             }
-                            Arrival.ASK -> {
+                            Arrival.NOT_ONSITE, Arrival.BUSY -> {
                                 markHandled(app, inv.invite.id, Handled.ASKED)
-                                main.post { host.ask(inv) }
+                                // Left out of the estimate until they join.
+                                AppDatabase.get(app).personDao().findOwner()?.id?.let { me ->
+                                    try {
+                                        SessionClient(api).send(target, SessionAction.JoiningLater(me))
+                                    } catch (e: SessionClient.Refused) {
+                                        Log.i(TAG, "Couldn't mark as joining later: ${e.message}")
+                                    }
+                                }
+                                main.post { host.ask(inv, arrival == Arrival.BUSY) }
                             }
                         }
                     }
@@ -492,6 +506,36 @@ object Invites {
             synchronized(lock) {
                 prefs(context).edit { putString("to_send", (idSet(context, "to_send") - id).joinToString(",")) }
             }
+        }
+    }
+
+    /**
+     * Whether this phone's person has marked their arrival at [jobName]: an open visit to it
+     * with them on it. Members with the app mark their own arrival.
+     */
+    suspend fun onsite(context: Context, jobName: String): Boolean = withContext(Dispatchers.IO) {
+        if (jobName.isBlank()) return@withContext false
+        val me = AppDatabase.get(context).personDao().findOwner()?.id ?: return@withContext false
+        val visit = dev.wolsey.windowtimer.data.store.VisitStore.openVisit(context, jobName).first()
+        visit != null && me in visit.personIds
+    }
+
+    /** This phone joined [id]'s run from the screen (Join, after being asked). */
+    fun markJoined(context: Context, id: String) {
+        markHandled(context, id, Handled.JOINED)
+        setJoinedFrom(context, id)
+        refreshHandled(context)
+    }
+
+    /** The running timer for a started invite, to join from the screen; null if there's none. */
+    suspend fun sessionFor(context: Context, invite: Invite): SharedSession? = withContext(Dispatchers.IO) {
+        val (api, _) = Sync.server(context) ?: return@withContext null
+        try {
+            findSession(SessionClient(api), invite)?.takeIf { !it.status.ended }
+        } catch (_: IOException) {
+            null
+        } catch (_: ApiException) {
+            null
         }
     }
 

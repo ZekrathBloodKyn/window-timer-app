@@ -79,12 +79,17 @@ internal fun JoinCrewTimers(offers: List<JoinOffer>, onJoin: (JoinOffer) -> Unit
 }
 
 /**
- * Invites to this phone's person: [running] false, those waiting for their run to start (it
- * joins by itself); true, those that started while this phone times another job. Each has
- * "Not me".
+ * Invites to this phone's person: [running] false, those waiting for their run to start, and
+ * those it started without them onsite, with Join; true, those that started while this phone
+ * times another job. Each has "Not me".
  */
 @Composable
-internal fun InviteCards(invites: List<Invites.Incoming>, running: Boolean, onNotMe: (String) -> Unit) {
+internal fun InviteCards(
+    invites: List<Invites.Incoming>,
+    running: Boolean,
+    onJoin: (Invites.Incoming) -> Unit,
+    onNotMe: (String) -> Unit
+) {
     invites.forEach { invite ->
         Card(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -97,14 +102,18 @@ internal fun InviteCards(invites: List<Invites.Incoming>, running: Boolean, onNo
                     Text(
                         when {
                             running -> "Finish or discard the run here to join it."
+                            invite.handled == Invites.Handled.ASKED -> "Mark your arrival, then Join."
                             invite.invite.status == InviteStatus.STARTED -> "Started: joining…"
-                            else -> "Not started yet. This phone joins when it starts."
+                            else -> "Not started yet. Mark your arrival, and this phone joins when it starts."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 TextButton(onClick = { onNotMe(invite.invite.id) }) { Text("Not me") }
+                if (!running && invite.handled == Invites.Handled.ASKED) {
+                    Button(onClick = { onJoin(invite) }) { Text("Join") }
+                }
             }
         }
     }

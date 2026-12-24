@@ -88,7 +88,10 @@ With two or more people, the pencil on a person's chip sets their times:
 A visit is time spent on site, separate from the timer: when you arrived, when you left, and
 who was there.
 
-- **Mark arrival** when you get to a job, and **Mark departure** when you leave.
+- **Mark arrival** when you get to a job, and **Mark departure** when you leave. Crew
+  members with the app on their own phone aren't marked by yours: each marks their own
+  arrival. When the crew already marked theirs, your Timer shows "Crew arrived" and **Mark
+  arrival** adds you to that visit.
 - **Sweeping visit:** turn it on before marking arrival (or any time before departure) for
   time spent sweeping rather than on windows. It's labelled in History and left out of the
   on-site pace.
@@ -194,15 +197,18 @@ When you're signed in, a run is shared with the crew's other phones on the same 
 - **Joining:** when someone has started a job, the Timer shows a card offering to **Join**
   it. You get their clock, counts and crew, and you're added to the crew.
 - **Putting someone with the app on the crew before you start** tells their phone: it shows
-  "Sam added you to Smith Home", and joins by itself when you tap **Start**. Unpicking them
-  takes it back. Someone already on the crew when you start (for example, from the last run)
-  is told at Start. Their phone:
-  - with the app open, shows it within seconds, then waits with a "Waiting for it to start"
-    notification, so it joins even when locked;
-  - with the app closed, finds out within about 15 minutes (the regular sync): a
-    notification to tap, or, on some phones, it starts waiting by itself;
-  - if it's already timing **the same job**, the two become one timer as usual; timing
-    **another job**, it asks instead: finish or discard that run to join.
+  "Sam added you to Smith Home" and fills in the job. Unpicking them takes it back. Someone
+  already on the crew when you start (for example, from the last run) is told at Start.
+  - **Onsite** (they've marked their own arrival at the job): their phone joins by itself
+    when you tap **Start**, even locked.
+  - **Not onsite yet:** their phone asks instead, with **Join**, and they're left out of the
+    estimate until they join. Once they mark their arrival, their **Start** button reads
+    **Join**. They count from when they join.
+  - With the app open, their phone shows it within seconds, then waits with a "Waiting for it
+    to start" notification. With the app closed, it finds out within about 15 minutes (the
+    regular sync): a notification to tap, or, on some phones, it starts waiting by itself.
+  - Already timing **the same job**, the two become one timer as usual; timing **another
+    job**, it asks instead: finish or discard that run to join.
 
   **Not me** (on the card or the notification) says they're not on this one: before Start,
   they come off your crew; after, their phone leaves the run, or, if it hadn't joined, they

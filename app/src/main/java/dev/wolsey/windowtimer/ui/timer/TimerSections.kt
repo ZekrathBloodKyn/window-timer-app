@@ -105,12 +105,15 @@ internal fun AddressField(address: String, onAddressChange: (String) -> Unit, en
 }
 
 /**
- * Arrival and departure for the job name that's entered; [visit] is its open visit. The
- * Sweeping chip marks the arrival, or once arrived the open visit, as a sweeping visit.
+ * Arrival and departure for the job name that's entered; [visit] is its open visit. [mine]:
+ * this phone's person is on it; when the crew's visit was marked on another phone without
+ * them, they can mark their own arrival at it. The Sweeping chip marks the arrival, or once
+ * arrived the open visit, as a sweeping visit.
  */
 @Composable
 internal fun VisitRow(
     visit: Visit?,
+    mine: Boolean,
     timeFormat: SimpleDateFormat,
     canArrive: Boolean,
     sweeping: Boolean,
@@ -124,7 +127,16 @@ internal fun VisitRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (visit == null) {
+            if (visit != null && !mine) {
+                Text(
+                    text = "Crew arrived ${timeFormat.format(Date(visit.arrivedAt))}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedButton(onClick = onArrive) {
+                    Text("Mark arrival")
+                }
+            } else if (visit == null) {
                 OutlinedButton(
                     onClick = onArrive,
                     enabled = canArrive,
